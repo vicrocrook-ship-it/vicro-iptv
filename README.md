@@ -1,37 +1,42 @@
-# VICRO IPTV — unificado
+# Vicro TV · La innovación
 
-Une los dos reproductores web anteriores (PROYECTO-WEB-IPTV y vicro-iptv) en uno solo.
-Solo ingreso Xtream Codes, con las credenciales de tu propio IPTV.
+Reproductor IPTV en el navegador. Solo ingreso Xtream Codes, con las
+credenciales de tu propio IPTV. Sin listas M3U.
 
 ## Cómo se entra
 
-Abre `index.html` y escribe **tu** servidor, usuario y contraseña Xtream Codes
+Escribe **tu** servidor, usuario y contraseña Xtream Codes
 (los que te dio tu proveedor IPTV).
 
-- Tus credenciales **no van dentro del código** y no se suben a ningún lado:
-  la app se conecta directo desde tu navegador a tu servidor.
+- Tus credenciales **no van dentro del código**: las escribes tú al
+  entrar y solo viajan a tu servidor IPTV.
 - La contraseña no se guarda, salvo que marques «Recordar también la
   contraseña en este dispositivo» (queda sin cifrar en ese aparato).
-- No se usa ningún proxy de terceros con tus credenciales.
+- No se usa ningún proxy público de terceros.
+
+## Servidor http + página https: tu puente gratis
+
+Si tu servidor es **http** y la página se abre en **https**, el
+navegador bloquea la mezcla. Para eso está el campo **Puente**: pega
+la dirección de tu propio puente (un Cloudflare Worker gratis en tu
+cuenta, código en `worker.js` y guía paso a paso en
+`GUIA-PUENTE-CELULAR.md`). La página habla https con tu puente y tu
+puente habla http con tu servidor. La dirección del puente queda
+guardada en ese dispositivo.
+
+Si dejas el campo Puente vacío, la conexión es directa como antes
+(sirve para servidores https o abriendo el archivo local).
 
 ## Qué trae
 
-En vivo, películas y series (si tu cuenta los tiene), categorías, buscador,
-favoritos por cuenta, guía corta (EPG) cuando el servidor la entrega,
-reproductor HLS y pantalla completa. Sirve en celular y TV.
+En vivo, películas y series (si tu cuenta los tiene), categorías,
+buscador, favoritos por cuenta, guía corta (EPG) cuando el servidor
+la entrega, reproductor HLS y pantalla completa. Sirve en celular y TV.
 
 ## Si no conecta
 
 - **Clave mala:** la app lo dice; revisa usuario/contraseña con tu proveedor.
-- **Servidor http + página https:** el navegador bloquea la mezcla. Abre el
-  archivo local, usa una página http o pide servidor https a tu proveedor.
-- **CORS:** algunos servidores IPTV no dejan conectar desde el navegador.
-  En ese caso la cuenta rinde mejor en una app IPTV de celular/TV, o haría
-  falta un servidor propio (backend) en el futuro. Nunca metas tu clave en
-  proxies públicos de terceros.
-
-## Publicado
-
-Publicado en GitHub Pages desde el repo `vicro-iptv`. El código queda público,
-pero **tus credenciales no van dentro**: las escribes tú cada vez que entras
-(o quedan solo en tu dispositivo si marcas recordar).
+- **Servidor http sin puente:** pega la dirección de tu puente.
+- **CORS sin puente:** algunos servidores no dejan conectar directo
+  desde el navegador; con tu puente eso se resuelve.
+- Nunca metas tu clave en proxies públicos de terceros.

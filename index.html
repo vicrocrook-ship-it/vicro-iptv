@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<title>VICRO IPTV</title>
+<title>Vicro TV · La innovación</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23ffb300'/%3E%3Ctext x='50' y='72' font-size='62' font-weight='900' text-anchor='middle' fill='%2314100a'%3EV%3C/text%3E%3C/svg%3E">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
 <style>
@@ -67,22 +67,23 @@ video{flex:1;width:100%;min-height:0;background:#000}
 </head>
 <body>
 <section id="login"><div class="card">
-<div class="logo"><div class="mark">V</div><h1>VICRO <span>IPTV</span></h1></div>
-<p class="sub">Ingresa con las credenciales de <b>tu</b> IPTV. Se conectan directo a tu servidor: no van dentro de la app ni pasan por terceros.</p>
+<div class="logo"><div class="mark">V</div><h1>Vicro <span>TV</span></h1></div>
+<p class="sub"><b>La innovación.</b> Ingresa con las credenciales de <b>tu</b> IPTV: no van dentro de la app ni pasan por terceros. Si tu servidor es http, pega abajo la dirección de <b>tu puente</b> para entrar desde el navegador.</p>
 <form id="formX">
 <label for="server">Servidor</label><input id="server" type="text" inputmode="url" placeholder="http://tu-servidor.com:8080" autocomplete="url" required>
 <label for="user">Usuario</label><input id="user" type="text" placeholder="Tu usuario" autocomplete="username" required>
 <label for="pass">Contraseña</label><input id="pass" type="password" placeholder="Tu contraseña" autocomplete="current-password" required>
+<label for="bridge">Puente (opcional, para servidores http)</label><input id="bridge" type="text" inputmode="url" placeholder="https://vicro-tv.tu-cuenta.workers.dev" autocomplete="off">
 <label class="check"><input type="checkbox" id="remember"> Recordar servidor y usuario en este dispositivo</label>
 <label class="check"><input type="checkbox" id="rememberPass"> Recordar también la contraseña en este dispositivo (queda guardada sin cifrar: actívalo solo en tu celular o TV)</label>
 <button class="btn" id="btnX" type="submit">▶ Entrar</button>
 </form>
 <div class="msg" id="loginMsg" role="alert"></div>
-<p class="secure">🔒 Tu contraseña no se guarda salvo que marques la opción de arriba, y nunca sale de este dispositivo salvo hacia tu propio servidor IPTV.</p>
+<p class="secure">🔒 Tu contraseña no se guarda salvo que marques la opción de arriba. Solo viaja a tu servidor IPTV, directo o por tu propio puente: nunca a terceros.</p>
 </div></section>
 
 <section id="app">
-<header><div class="mark">V</div><b>VICRO <span>IPTV</span></b>
+<header><div class="mark">V</div><b>Vicro <span>TV</span></b>
 <input id="search" type="text" placeholder="🔎 Buscar canal, película o serie…">
 <button class="hbtn" id="logout" type="button">Salir</button></header>
 <main><nav id="nav"></nav>
@@ -104,10 +105,11 @@ const asArray=v=>Array.isArray(v)?v:(v&&typeof v==="object"?Object.values(v):[])
 function storeGet(k){try{return JSON.parse(localStorage.getItem(k)||"null");}catch(e){return null;}}
 function storeSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
 function storeDel(k){try{localStorage.removeItem(k);}catch(e){}}
-let S={server:"",user:"",pass:"",items:[],allItems:[],cats:[],section:"live",cat:"all",
+let S={server:"",user:"",pass:"",bridge:"",items:[],allItems:[],cats:[],section:"live",cat:"all",
  favs:new Set(),favKey:"",hls:null,loadSeq:0,playSeq:0};
 function msg(t){const m=$("loginMsg");m.textContent=t;m.className="msg"+(t?" err":"");}
-(function(){const r=storeGet("vicroLogin");if(!r||typeof r!=="object")return;
+(function(){const b=storeGet("vicroBridge");if(typeof b==="string")$("bridge").value=b;
+ const r=storeGet("vicroLogin");if(!r||typeof r!=="object")return;
  $("server").value=r.server||"";$("user").value=r.user||"";$("remember").checked=true;
  if(r.pass){$("pass").value=r.pass;$("rememberPass").checked=true;}})();
 $("rememberPass").onchange=e=>{if(e.target.checked)$("remember").checked=true;};
@@ -122,13 +124,27 @@ function normServer(v){
     fuera usuario/clave incrustados, query y fragmento. */
  return u.protocol+"//"+u.host+u.pathname.replace(/\/+$/,"");
 }
+function normBridge(v){
+ v=String(v||"").trim().replace(/\s+/g,"").replace(/\/+$/,"");
+ if(!v)return "";
+ if(!/^https?:\/\//i.test(v))v="https://"+v;
+ let u;try{u=new URL(v);}catch(e){throw new Error("badbridge");}
+ const local=u.hostname==="localhost"||u.hostname==="127.0.0.1";
+ if(u.protocol!=="https:"&&!local)throw new Error("badbridge");
+ if(!u.hostname)throw new Error("badbridge");
+ return u.protocol+"//"+u.host+u.pathname.replace(/\/+$/,"");
+}
 async function api(action,extra){
  const u=S.server+"/player_api.php?username="+encodeURIComponent(S.user)+
   "&password="+encodeURIComponent(S.pass)+
   (action?"&action="+encodeURIComponent(action):"")+(extra||"");
  let r;
  try{
-  r=await fetch(u,{cache:"no-store",signal:AbortSignal.timeout(20000)});
+  r=S.bridge?await fetch(S.bridge+"/api",{method:"POST",cache:"no-store",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({target:u}),
+    signal:AbortSignal.timeout(25000)})
+   :await fetch(u,{cache:"no-store",signal:AbortSignal.timeout(20000)});
  }catch(e){throw new Error(e&&e.name==="TimeoutError"?"timeout":"cors");}
  if(!r.ok)throw new Error("http"+r.status);
  try{return await r.json();}catch(e){throw new Error("badjson");}
@@ -143,8 +159,11 @@ $("formX").onsubmit=async e=>{e.preventDefault();msg("");
  try{S.server=normServer($("server").value);}catch(err){
   msg("Esa dirección de servidor no se entiende. Escríbela así: http://tu-servidor.com:8080");return;}
  S.user=$("user").value.trim();S.pass=$("pass").value;
- if(location.protocol==="https:"&&/^http:\/\//i.test(S.server)){
-  msg("Tu servidor es http y esta página se abrió en https: el navegador bloquea esa mezcla por seguridad. Abre la app desde un archivo local o una página http, o pide a tu proveedor un servidor https. Tu clave no se envió a ningún tercero.");return;}
+ try{S.bridge=normBridge($("bridge").value);}catch(err){
+  msg("Esa dirección de puente no se entiende. Pégala así: https://vicro-tv.tu-cuenta.workers.dev");return;}
+ if(S.bridge)storeSet("vicroBridge",S.bridge);else storeDel("vicroBridge");
+ if(!S.bridge&&location.protocol==="https:"&&/^http:\/\//i.test(S.server)){
+  msg("Tu servidor es http y esta página se abrió en https: el navegador bloquea esa mezcla por seguridad. Pega arriba la dirección de tu puente (gratis, en tu cuenta) para entrar desde el navegador, o pide a tu proveedor un servidor https. Tu clave no se envió a ningún tercero.");return;}
  $("btnX").disabled=true;$("btnX").textContent="Conectando…";
  try{
   const info=await api("");
@@ -162,7 +181,7 @@ $("formX").onsubmit=async e=>{e.preventDefault();msg("");
    err.message.startsWith("status:")?"Tu cuenta IPTV no está activa ("+err.message.slice(7)+"). Habla con tu proveedor.":
    err.message==="timeout"?"Tu servidor no respondió a tiempo. Revisa la dirección/puerto y tu internet, e inténtalo de nuevo.":
    err.message==="badjson"?"Tu servidor respondió algo que no es Xtream Codes. Revisa que la dirección sea la de tu proveedor IPTV.":
-   err.message==="cors"?"No se pudo conectar directo con tu servidor. Puede estar caído, la dirección/puerto estar mal, o el servidor no permitir conexión desde el navegador (CORS). Revisa la dirección; si sigue, esa cuenta se usa mejor en una app IPTV o con un servidor https. No mandamos tu clave a ningún proxy de terceros.":
+   err.message==="cors"?(S.bridge?"No se pudo conectar por tu puente. Revisa que la dirección del puente esté bien pegada y que tu servidor IPTV esté activo; si el puente responde «puente activo» al abrirlo, el problema es el servidor o las credenciales.":"No se pudo conectar directo con tu servidor. Puede estar caído, la dirección/puerto estar mal, o el servidor no permitir conexión desde el navegador (CORS). Si tu servidor es http, usa tu puente propio; no mandamos tu clave a ningún proxy de terceros."):
    "El servidor respondió con error ("+err.message+"). Revisa la dirección e inténtalo de nuevo.");
  }finally{$("btnX").disabled=false;$("btnX").textContent="▶ Entrar";}
 };
@@ -277,12 +296,19 @@ async function loadEpg(i,seq){
   if(list.length)$("epg").textContent="📋 Guía: "+list.join("   →   ");
  }catch(e){}
 }
+function bridgedUrl(url){
+ if(!S.bridge)return url;
+ if(/\.m3u8(\?|$)/i.test(url))return S.bridge+"/seg?t="+encodeURIComponent(url);
+ return S.bridge+"/stream?t="+encodeURIComponent(url);
+}
 function openPlayer(title,url){
+ const esHls=/\.m3u8(\?|$)/i.test(url);
+ url=bridgedUrl(url);
  $("ptitle").textContent=title;$("perr").style.display="none";$("epg").textContent="";
  $("player").classList.add("open");const v=$("video");stopVideo();
  const fail=()=>{const e=$("perr");e.style.display="block";
-  e.textContent="No se pudo reproducir en el navegador. Puede ser el formato del canal, que tu servidor no permita conexión web (CORS) o mezcla http/https. Prueba otro canal; si ninguno abre, esa cuenta rinde mejor en una app IPTV de celular/TV.";};
- if(/\.m3u8(\?|$)/i.test(url)&&window.Hls&&Hls.isSupported()){
+  e.textContent=S.bridge?"No se pudo reproducir por tu puente. Prueba otro canal; si ninguno abre, revisa que tu cuenta no haya pasado su máximo de conexiones y que el puente siga activo.":"No se pudo reproducir en el navegador. Puede ser el formato del canal, que tu servidor no permita conexión web (CORS) o mezcla http/https. Si tu servidor es http, entra con tu puente propio.";};
+ if(esHls&&window.Hls&&Hls.isSupported()){
   let recoveries=0;
   S.hls=new Hls({enableWorker:true});
   S.hls.loadSource(url);S.hls.attachMedia(v);
