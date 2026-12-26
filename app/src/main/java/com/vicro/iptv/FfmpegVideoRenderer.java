@@ -108,7 +108,7 @@ public class FfmpegVideoRenderer extends DecoderVideoRenderer {
         @Override protected DecoderException decode(
                 DecoderInputBuffer input, VideoDecoderOutputBuffer output, boolean reset) {
             if (reset) NativeVideo.flush(ctx);
-            int r;
+            int r = -1;
             if (input.isEndOfStream()) {
                 r = NativeVideo.decode(ctx, null, 0, input.timeUs, meta);
                 if (r <= 0) { output.addFlag(C.BUFFER_FLAG_END_OF_STREAM); return null; }
