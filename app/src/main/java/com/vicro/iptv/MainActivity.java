@@ -1237,16 +1237,17 @@ public class MainActivity extends Activity {
         parent.addView(playerView,new FrameLayout.LayoutParams(-1,-1));
     }
 
-    // Patrón único de toque: cuadrícula abre SOLO por GridView.onItemClick;
-    // filas de Inicio abren por la tarjeta. En cuadrícula ningún descendiente
-    // es focusable (un hijo focusable en un AdapterView se come el primer
-    // toque como foco y suprime onItemClick). El corazón conserva clic propio.
+    // Patrón único de toque: la TARJETA abre (igual que la fila de canales,
+    // que sí funciona). GridView.onItemClick queda anulado: con un botón
+    // hijo clicable dentro del ítem, AdapterView suprime el evento de ítem
+    // y el toque solo selecciona. itemsCanFocus deja que D-pad enfoque la
+    // tarjeta/corazón y OK dispare su clic; selector transparente para que
+    // no se confunda selección con foco (el borde ámbar es el foco real).
     void setupPosterGrid(GridView rv){
         rv.setChoiceMode(GridView.CHOICE_MODE_NONE);
-        rv.setOnItemClickListener((parent,view,pos,id)->{
-            Object it=parent.getItemAtPosition(pos);
-            if(it instanceof Models.Item) openItem((Models.Item)it);
-        });
+        rv.setItemsCanFocus(true);
+        rv.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        rv.setOnItemClickListener(null);
     }
     // ---------- PELÍCULAS / SERIES ----------
     String gridCatMovie="all", gridCatSeries="all", gridQuery="";
@@ -1845,7 +1846,7 @@ public class MainActivity extends Activity {
     View createPosterCard(boolean row){
         LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(focusBg(PANEL,14)); card.setPadding(dp(6),dp(6),dp(6),dp(8));
-        card.setDescendantFocusability(row?ViewGroup.FOCUS_AFTER_DESCENDANTS:ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        card.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         FrameLayout imgBox=new FrameLayout(this);
         ImageView img=new ImageView(this); img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         img.setClickable(false); img.setFocusable(false);
@@ -1853,7 +1854,7 @@ public class MainActivity extends Activity {
         imgBox.addView(img,new FrameLayout.LayoutParams(-1,-1));
         Button fav=new Button(this); fav.setTextSize(13); fav.setBackground(focusBg(0xAA070B16,20));
         fav.setPadding(dp(4),0,dp(4),0);
-        fav.setFocusable(row); fav.setFocusableInTouchMode(false); fav.setClickable(true); // en cuadrícula nunca focusable
+        fav.setFocusable(true); fav.setFocusableInTouchMode(false); fav.setClickable(true); // D-pad sí, tacto no roba foco
         fav.setContentDescription("Favorito");
         FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(dp(38),dp(38),Gravity.TOP|Gravity.END);
         fp.setMargins(0,dp(4),dp(4),0); imgBox.addView(fav,fp);
@@ -1879,25 +1880,17 @@ public class MainActivity extends Activity {
             :"episode".equals(it.type)?"🍿 Episodio":"🍿 Serie";
         meta.setText(kind+(it.rating==null||it.rating.isEmpty()?"":"  ⭐"+it.rating));
         ImageLoader.get(this).load(it.icon,img,dp(192),dp(240));
-        if(row){
-            // Filas de Inicio: no hay AdapterView, la tarjeta abre
-            // directo y el corazón es alcanzable con D-pad.
-            ((ViewGroup)card).setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-            fav.setFocusable(true);
-            card.setClickable(true);
-            card.setFocusable(true);
-            card.setOnClickListener(v->openItem(it));
-        }else{
-            // Cuadrícula: abre SOLO GridView.onItemClick. Tarjeta y
-            // corazón sin foco para que ningún descendiente focusable
-            // consuma el primer toque ni suprima el evento de ítem.
-            // El corazón conserva clic propio de favorito.
-            ((ViewGroup)card).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-            fav.setFocusable(false);
-            card.setClickable(false);
-            card.setFocusable(false);
-            card.setOnClickListener(null);
-        }
+        // Única ruta en Inicio y cuadrícula: la tarjeta abre al primer
+        // toque y con OK de D-pad. focusableInTouchMode=false evita que
+        // el primer toque se gaste en tomar foco. El corazón consume su
+        // propio clic (solo favorito) y es alcanzable con D-pad.
+        ((ViewGroup)card).setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        fav.setFocusable(true);
+        fav.setFocusableInTouchMode(false);
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setFocusableInTouchMode(false);
+        card.setOnClickListener(v->openItem(it));
     }
     class PosterAdapter extends BaseAdapter {
         final List<Models.Item> items; final boolean row;
