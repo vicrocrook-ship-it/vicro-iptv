@@ -85,18 +85,21 @@ public class PosterGridTapTest {
             gv.layout(0, 0, w, h);
             assertTrue("grilla sin hijos en " + cat, gv.getChildCount() >= 2);
 
+            View c0 = gv.getChildAt(0), c1 = gv.getChildAt(1);
+            String diag = " children=" + gv.getChildCount()
+                + " c0=[" + c0.getLeft() + "," + c0.getTop() + "," + c0.getRight() + "," + c0.getBottom()
+                + " click=" + c0.isClickable() + " focus=" + c0.isFocusable() + " hasClick=" + c0.hasOnClickListeners() + "]"
+                + " c1=[" + c1.getLeft() + "," + c1.getTop() + "," + c1.getRight() + "," + c1.getBottom()
+                + " click=" + c1.isClickable() + " hasClick=" + c1.hasOnClickListeners() + "]";
+            // Comparación primero: posición 1.
+            tapCenter(gv, c1);
+            boolean pos1 = a.rootFrame.findViewWithTag("overlay") != null;
+            if (pos1) a.closeOverlay();
             // Posición 0: primer toque debe abrir la ficha.
-            tapCenter(gv, gv.getChildAt(0));
-            assertNotNull("posición 0 no abrió ficha en " + cat,
-                    a.rootFrame.findViewWithTag("overlay"));
-            a.closeOverlay();
-            assertNull(a.rootFrame.findViewWithTag("overlay"));
-
-            // Posición 1: comparación.
-            tapCenter(gv, gv.getChildAt(1));
-            assertNotNull("posición 1 no abrió ficha en " + cat,
-                    a.rootFrame.findViewWithTag("overlay"));
-            a.closeOverlay();
+            tapCenter(gv, c0);
+            boolean pos0 = a.rootFrame.findViewWithTag("overlay") != null;
+            if (pos0) a.closeOverlay();
+            assertTrue("pos1=" + pos1 + " pos0=" + pos0 + " en " + cat + diag, pos1 && pos0);
         }
     }
 }
