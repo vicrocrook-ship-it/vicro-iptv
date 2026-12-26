@@ -1,0 +1,88 @@
+package com.vicro.iptv;
+
+import static org.junit.Assert.*;
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.GridView;
+import java.util.*;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+
+/**
+ * Reproducción automatizada del fallo "primer póster de cada categoría":
+ * tres categorías, en cada una se despacha un toque táctil real
+ * (DOWN+UP) sobre el centro de la posición 0 y de la posición 1 de la
+ * grilla real (setupPosterGrid + PosterAdapter + bindPosterCard) y se
+ * comprueba que openItem abre la ficha (overlay) en ambos casos.
+ */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class PosterGridTapTest {
+
+    private Models.Item item(String cat, int n) {
+        Models.Item it = new Models.Item();
+        it.id = cat + "-" + n;
+        it.name = "Película " + cat + " " + n;
+        it.type = "movie";
+        it.categoryId = cat;
+        it.ext = "mp4";
+        it.icon = "";
+        return it;
+    }
+
+    private void tapCenter(View parent, View child) {
+        float x = child.getLeft() + child.getWidth() / 2f;
+        float y = child.getTop() + child.getHeight() / 2f;
+        long t = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0);
+        MotionEvent up = MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0);
+        parent.dispatchTouchEvent(down);
+        parent.dispatchTouchEvent(up);
+        down.recycle(); up.recycle();
+    }
+
+    @Test
+    public void firstAndSecondPosterOpenInThreeCategories() {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).create().get();
+        assertNotNull(a.store);
+        String[] cats = {"catA", "catB", "catC"};
+        for (String cat : cats) {
+            List<Models.Item> items = new ArrayList<>();
+            for (int i = 0; i < 9; i++) items.add(item(cat, i));
+            // Datos válidos del primer elemento (id/tipo/nombre/categoría).
+            assertFalse(items.get(0).id.isEmpty());
+            assertEquals("movie", items.get(0).type);
+            assertFalse(items.get(0).name.isEmpty());
+            assertEquals(cat, items.get(0).categoryId);
+
+            GridView gv = new GridView(a);
+            a.setupPosterGrid(gv);
+            gv.setNumColumns(3);
+            gv.setAdapter(a.new PosterAdapter(items, false));
+            int w = 1080, h = 1600;
+            gv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                       View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+            gv.layout(0, 0, w, h);
+            assertTrue("grilla sin hijos en " + cat, gv.getChildCount() >= 2);
+
+            // Posición 0: primer toque debe abrir la ficha.
+            tapCenter(gv, gv.getChildAt(0));
+            assertNotNull("posición 0 no abrió ficha en " + cat,
+                    a.rootFrame.findViewWithTag("overlay"));
+            a.closeOverlay();
+            assertNull(a.rootFrame.findViewWithTag("overlay"));
+
+            // Posición 1: comparación.
+            tapCenter(gv, gv.getChildAt(1));
+            assertNotNull("posición 1 no abrió ficha en " + cat,
+                    a.rootFrame.findViewWithTag("overlay"));
+            a.closeOverlay();
+        }
+    }
+}
