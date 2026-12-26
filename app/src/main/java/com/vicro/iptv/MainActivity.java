@@ -8,6 +8,7 @@ import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.text.*;
 import android.view.*;
 import android.widget.*;
@@ -1382,6 +1383,7 @@ public class MainActivity extends Activity {
 
     // ---------- FICHA / DETALLE ----------
     void openItem(Models.Item it){
+        if(BuildConfig.DEBUG) Log.d("VicroPoster","openItem id="+(it==null?"null":it.id)+" name="+(it==null?"null":it.name)+" type="+(it==null?"null":it.type));
         if(it==null||it.id==null||it.id.trim().isEmpty()){ toast("Este título viene incompleto del servidor"); return; }
         if("live".equals(it.type)){ tab="live"; paintNav(); playUrl(it,urlFor(it),true); showLive(); }
         else if("movie".equals(it.type)) showMovieDetail(it);
@@ -1885,8 +1887,9 @@ public class MainActivity extends Activity {
         card.setTag(new Object[]{img,fav,name,meta});
         return card;
     }
-    void bindPosterCard(View card,Models.Item it){ bindPosterCard(card,it,false); }
-    void bindPosterCard(View card,Models.Item it,boolean row){
+    void bindPosterCard(View card,Models.Item it){ bindPosterCard(card,it,false,-1); }
+    void bindPosterCard(View card,Models.Item it,boolean row){ bindPosterCard(card,it,row,-1); }
+    void bindPosterCard(View card,Models.Item it,boolean row,int position){
         Object[] h=(Object[])card.getTag();
         ImageView img=(ImageView)h[0]; Button fav=(Button)h[1];
         TextView name=(TextView)h[2], meta=(TextView)h[3];
@@ -1908,7 +1911,10 @@ public class MainActivity extends Activity {
         card.setClickable(true);
         card.setFocusable(row||tv);
         card.setFocusableInTouchMode(false);
-        card.setOnClickListener(v->openItem(it));
+        card.setOnClickListener(v->{
+            if(BuildConfig.DEBUG) Log.d("VicroPoster","cardClick pos="+position+" id="+it.id+" name="+it.name+" type="+it.type);
+            openItem(it);
+        });
     }
     class PosterAdapter extends BaseAdapter {
         final List<Models.Item> items; final boolean row;
@@ -1918,7 +1924,7 @@ public class MainActivity extends Activity {
         public long getItemId(int p){ return p; }
         public View getView(int p,View convert,ViewGroup parent){
             View card=convert!=null?convert:createPosterCard(row); // recicla, no crea vistas sin parar
-            bindPosterCard(card,items.get(p),row);
+            bindPosterCard(card,items.get(p),row,p);
             card.setLayoutParams(new GridView.LayoutParams(-1,dp(215)));
             return card;
         }
