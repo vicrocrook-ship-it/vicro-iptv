@@ -1,6 +1,7 @@
 package com.vicro.iptv;
 
 import static org.junit.Assert.*;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
@@ -12,6 +13,8 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import static org.robolectric.Shadows.shadowOf;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Reproducción automatizada del fallo "primer póster de cada categoría":
@@ -44,6 +47,9 @@ public class PosterGridTapTest {
         MotionEvent up = MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0);
         parent.dispatchTouchEvent(down);
         parent.dispatchTouchEvent(up);
+        // View.performClick se postea si el pressed-state dura <64ms;
+        // en Robolectric hay que avanzar el looper principal.
+        shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS);
         down.recycle(); up.recycle();
     }
 
