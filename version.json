@@ -1,8 +1,8 @@
 {
-  "versionCode": 8,
-  "versionName": "2.5",
-  "apk_url": "https://github.com/vicrocrook-ship-it/vicro-iptv/releases/download/v2.5/vicro-iptv.apk",
-  "sha256": "c4c139c964f120c2242aa15909d373632c5dedcf4c489bc2e0532b9eca9e5dbd",
-  "size": 2515777,
-  "notes": "Películas por categorías (abre rápido), audio compatible automático y guía de TV."
+  "versionCode": 9,
+  "versionName": "2.6",
+  "apk_url": "https://github.com/vicrocrook-ship-it/vicro-iptv/releases/download/v2.6/vicro-iptv.apk",
+  "sha256": "f6d63aa64af95a4403471478265dad5de6d7d8c99108e27edd3ba2d26538d1c7",
+  "size": 5411849,
+  "notes": "Audio real: canales MP2/AC3/E-AC3 suenan solos, sin seleccionar nada. Películas por categorías y guía de TV."
 }
