@@ -1,6 +1,5 @@
-/* Vicro TV v2.9: decodificador de video FFmpeg propio (JNI), enlazado a la
- * misma libffmpegJNI.so que ya trae el audio (mpeg2video/mpeg4/wmv3/hevc/h264
- * compilados dentro). No toca el audio: solo añade video como respaldo. */
+/* Vicro TV: decodificador FFmpeg de vídeo propio (JNI), compilado desde
+ * FFmpeg 6.0 con MPEG-1/2. No depende de la extensión Jellyfin de audio. */
 #include <jni.h>
 #include <stdlib.h>
 #include <string.h>
