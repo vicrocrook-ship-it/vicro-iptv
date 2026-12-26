@@ -1852,7 +1852,7 @@ public class MainActivity extends Activity {
         if(row){
             // Filas de Inicio: no hay AdapterView, la tarjeta abre
             // directo y el corazón es alcanzable con D-pad.
-            card.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            ((ViewGroup)card).setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             fav.setFocusable(true);
             card.setClickable(true);
             card.setFocusable(true);
@@ -1862,7 +1862,7 @@ public class MainActivity extends Activity {
             // corazón sin foco para que ningún descendiente focusable
             // consuma el primer toque ni suprima el evento de ítem.
             // El corazón conserva clic propio de favorito.
-            card.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            ((ViewGroup)card).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
             fav.setFocusable(false);
             card.setClickable(false);
             card.setFocusable(false);
