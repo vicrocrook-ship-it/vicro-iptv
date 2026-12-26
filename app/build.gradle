@@ -15,7 +15,8 @@ android {
         debug { applicationIdSuffix ".debug"; versionNameSuffix "-debug"; manifestPlaceholders = [appLabel: "Vicro TV - PRUEBA"] }
         release { minifyEnabled false; manifestPlaceholders = [appLabel: "Vicro TV"] }
     }
-    testOptions { unitTests { includeAndroidResources = true } }
+    testOptions { unitTests { includeAndroidResources = true
+        all { testLogging { showStandardStreams = true; exceptionFormat = "full"; events "failed", "standardOut", "standardError" } } } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     packaging {
         jniLibs { useLegacyPackaging true }
