@@ -25,7 +25,7 @@ import java.util.*;
 /** Vicro TV — «Entretenimiento sin límites». Interfaz propia tipo cine, ExoPlayer Media3, horizontal. */
 public class MainActivity extends Activity {
     static final int BG=0xFF070B16, PANEL=0xFF10182B, PANEL2=0xFF16203A, TXT=0xFFF4F7FF,
-        MUT=0xFF9FB0CC, ORANGE=0xFFFF8A00, ORANGE2=0xFFFFB300, RED=0xFFE5484D, GREEN=0xFF2ECC71;
+        MUT=0xFF9FB0CC, ORANGE=0xFF4F8CFF, ORANGE2=0xFF9B7BFF, RED=0xFFE5484D, GREEN=0xFF2ECC71;
     XtreamClient client=new XtreamClient();
     CatalogCache catalogCache; boolean updateChecked=false; Updater.Info pendingUpdate; boolean pendingInstall=false;
     Store store; Models.Account account;
@@ -532,10 +532,10 @@ public class MainActivity extends Activity {
     }
     EditText loginInput(String hint,boolean password){
         EditText e=input(hint,password);
-        e.setBackground(panelStroke(0xFF0D1526,0xFF26365C,16));
+        e.setBackground(panelStroke(0xFF0D1428,0xFF34466F,16));
         e.setPadding(dp(18),0,dp(18),0);
         e.setOnFocusChangeListener((v,hasFocus)->
-            e.setBackground(panelStroke(0xFF0D1526,hasFocus?ORANGE2:0xFF26365C,16)));
+            e.setBackground(panelStroke(0xFF0D1526,hasFocus?ORANGE2:0xFF34466F,16)));
         return e;
     }
     void styleCheck(CheckBox c){
@@ -561,7 +561,7 @@ public class MainActivity extends Activity {
         GradientDrawable cardBg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             new int[]{0xF216203A,0xF20A0F1E});
         cardBg.setCornerRadius(dp(28));
-        cardBg.setStroke(Math.max(1,dp(1)),0x2EFFB300);
+        cardBg.setStroke(Math.max(1,dp(1)),0x665B78FF);
         card.setBackground(cardBg);
         card.setElevation(dp(12));
         int w=Math.min(dp(520),getResources().getDisplayMetrics().widthPixels-dp(40));
@@ -583,9 +583,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lineLp=new LinearLayout.LayoutParams(dp(56),dp(3));
         lineLp.gravity=Gravity.CENTER_HORIZONTAL; lineLp.topMargin=dp(10);
         card.addView(line,lineLp);
-        TextView sub=tv("Tus credenciales van directo a tu servidor, sin terceros.",14,MUT,false);
+        TextView sub=tv("Tu entretenimiento, en un solo lugar.",14,MUT,false);
         sub.setGravity(Gravity.CENTER); sub.setLineSpacing(0,1.15f);
-        sub.setPadding(dp(4),dp(10),dp(4),dp(14)); card.addView(sub);
+        sub.setPadding(dp(4),dp(8),dp(4),dp(10)); card.addView(sub);
+        TextView section=tv("INICIA SESIÓN",12,ORANGE2,true);
+        section.setLetterSpacing(0.16f); section.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sectionLp=new LinearLayout.LayoutParams(-1,-2);
+        sectionLp.topMargin=dp(4); sectionLp.bottomMargin=dp(10); card.addView(section,sectionLp);
 
         EditText srv=loginInput("Servidor  ej: http://tu-servidor:80",false);
         EditText usr=loginInput("Usuario",false);
@@ -604,7 +608,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams eyeLp=new LinearLayout.LayoutParams(dp(56),LinearLayout.LayoutParams.MATCH_PARENT);
         eyeLp.leftMargin=dp(8);
         passRow.addView(eye,eyeLp);
-        srv.setText(store.get("server","")); usr.setText(store.get("user",""));
+        srv.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);\n        usr.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);\n        pwd.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);\n        srv.setText(store.get("server","")); usr.setText(store.get("user",""));
         if(store.getB("rememberPass",false)) pwd.setText(store.get("pass",""));
         CheckBox remUser=new CheckBox(this); remUser.setText("Recordar servidor y usuario");
         styleCheck(remUser);
