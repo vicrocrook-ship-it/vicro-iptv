@@ -65,6 +65,8 @@ video{flex:1;width:100%;min-height:0;background:#000}
 @media(max-width:760px){nav{width:148px;padding:10px 6px}.cat{font-size:13.5px;padding:10px 8px}.grid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px}#content{padding:13px}header b{display:none}}
 @media(min-width:1500px){.grid{grid-template-columns:repeat(auto-fill,minmax(205px,1fr))}.ch{min-height:155px}.cat{font-size:17px;padding:13px}}
 
+/* Selector de temporadas y episodios */
+.series-picker{display:none;position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.76);align-items:flex-end;justify-content:center;padding:14px}.series-picker.open{display:flex}.series-panel{width:min(680px,100%);max-height:min(82svh,760px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:0 24px 80px #0009}.series-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}.series-head b{display:block;font-size:18px}.series-head small{display:block;color:var(--mut);margin-top:4px}.season-label{display:block;color:var(--mut);font-size:12px;margin:8px 0}.series-panel select{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--txt)}.episode-list{display:grid;gap:8px;margin-top:12px}.episode{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--txt)}.episode strong{display:block;font-size:13.5px}.episode small{display:block;color:var(--mut);font-size:11.5px;margin-top:4px}.episode .epnum{flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#ffffff10;color:var(--acc);font-weight:800}
 /* Vicro Mobile Refresh: navegación compacta y controles táctiles */
 @media(max-width:600px){
   body{min-height:100svh}
@@ -133,6 +135,8 @@ video{flex:1;width:100%;min-height:0;background:#000}
 <div id="content"><h2 id="title">Canales</h2><div id="count"></div><div class="grid" id="grid"></div><button class="more" id="more" type="button" hidden>Mostrar más</button><div class="empty" id="empty" hidden></div></div></main>
 </section>
 
+<div id="seriesPicker" class="series-picker" aria-hidden="true"><div class="series-panel"><div class="series-head"><div><b id="seriesTitle">Serie</b><small id="seriesSubtitle">Selecciona temporada y episodio</small></div><button class="hbtn" id="seriesClose" type="button">Cerrar ✕</button></div><label class="season-label" for="seasonSelect">Temporada</label><select id="seasonSelect"></select><div id="episodeList" class="episode-list"></div></div></div>
+
 <div id="player">
 <div id="pbar"><button class="hbtn" id="pclose" type="button">← Volver</button><b id="ptitle"></b><button class="hbtn" id="pfull" type="button">⛶ Pantalla completa</button></div>
 <video id="video" controls autoplay playsinline></video>
@@ -149,7 +153,7 @@ function storeGet(k){try{return JSON.parse(localStorage.getItem(k)||"null");}cat
 function storeSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
 function storeDel(k){try{localStorage.removeItem(k);}catch(e){}}
 let S={server:"",user:"",pass:"",bridge:"",items:[],allItems:[],cats:[],section:"live",cat:"all",
- favs:new Set(),favKey:"",hls:null,loadSeq:0,playSeq:0,filtered:[],rendered:0,pageSize:80};
+ favs:new Set(),favKey:"",hls:null,loadSeq:0,playSeq:0,filtered:[],rendered:0,pageSize:80,seriesData:null,seriesItem:null};
 function msg(t){const m=$("loginMsg");m.textContent=t;m.className="msg"+(t?" err":"");}
 (function(){const b=storeGet("vicroBridge");if(typeof b==="string")$("bridge").value=b;
  const r=storeGet("vicroLogin");if(!r||typeof r!=="object")return;
@@ -326,20 +330,55 @@ async function play(i){
  if(i.kind==="live")loadEpg(i,seq);
 }
 async function playSeries(i){
+ const seq=++S.playSeq;
+ $("seriesTitle").textContent=i.name;
+ $("seriesSubtitle").textContent="Cargando temporadas y episodios…";
+ $("episodeList").innerHTML="";
+ $("seriesPicker").classList.add("open");
+ $("seriesPicker").setAttribute("aria-hidden","false");
+ $("seasonSelect").innerHTML="";
  try{
   const info=await api("get_series_info","&series_id="+encodeURIComponent(i.streamId));
+  if(seq!==S.playSeq)return;
   const seasons=info&&info.episodes&&typeof info.episodes==="object"?info.episodes:{};
-  const eps=Object.keys(seasons).sort((a,b)=>(Number(a)||0)-(Number(b)||0))
-   .flatMap(k=>asArray(seasons[k]));
-  if(!eps.length)throw new Error("noeps");
-  const ep=eps[0];
-  const ext=String(ep.container_extension||"mp4").replace(/[^a-z0-9]/gi,"")||"mp4";
-  S.playSeq++;
-  openPlayer(i.name+" · "+(ep.title||"Episodio 1"),
-   S.server+"/series/"+encodeURIComponent(S.user)+"/"+encodeURIComponent(S.pass)+"/"+
-   encodeURIComponent(ep.id)+"."+ext);
- }catch(e){alert("Tu servidor no entregó los episodios de esta serie.");}
+  const keys=Object.keys(seasons).sort((a,b)=>(Number(a)||0)-(Number(b)||0));
+  const data=keys.map((key,index)=>({key,label:/^\d+$/.test(key)?"Temporada "+key:"Temporada "+(index+1),episodes:asArray(seasons[key]).filter(ep=>ep&&ep.id!=null)})).filter(x=>x.episodes.length);
+  if(!data.length)throw new Error("noeps");
+  S.seriesData=data;S.seriesItem=i;
+  $("seriesSubtitle").textContent=data.reduce((n,x)=>n+x.episodes.length,0)+" episodios disponibles";
+  $("seasonSelect").innerHTML=data.map((x,n)=>'<option value="'+n+'">'+esc(x.label)+" · "+x.episodes.length+" episodios</option>").join("");
+  renderSeriesEpisodes(0);
+ }catch(e){
+  if(seq!==S.playSeq)return;
+  $("seriesSubtitle").textContent="No se pudieron cargar los episodios. Revisa tu servidor e inténtalo de nuevo.";
+  $("episodeList").innerHTML='<div class="empty">Esta serie no entregó temporadas o episodios.</div>';
+ }
 }
+function renderSeriesEpisodes(seasonIndex){
+ const season=S.seriesData&&S.seriesData[seasonIndex];
+ if(!season)return;
+ $("episodeList").innerHTML=season.episodes.map((ep,n)=>{
+  const title=String(ep.title||("Episodio "+(n+1)));
+  const info=[ep.info&&ep.info.duration?String(ep.info.duration):"",ep.info&&ep.info.plot?String(ep.info.plot):""].filter(Boolean).join(" · ");
+  return '<button class="episode" type="button" data-episode="'+n+'"><span class="epnum">'+(n+1)+'</span><span><strong>'+esc(title)+'</strong><small>'+esc(info||season.label)+'</small></span></button>';
+ }).join("");
+ $("episodeList").querySelectorAll("[data-episode]").forEach(button=>button.onclick=()=>{
+  const ep=season.episodes[Number(button.dataset.episode)];
+  if(!ep)return;
+  const ext=String(ep.container_extension||"mp4").replace(/[^a-z0-9]/gi,"")||"mp4";
+  const name=S.seriesItem.name+" · "+season.label+" · "+String(ep.title||"Episodio "+(Number(button.dataset.episode)+1));
+  $("seriesPicker").classList.remove("open");
+  $("seriesPicker").setAttribute("aria-hidden","true");
+  openPlayer(name,S.server+"/series/"+encodeURIComponent(S.user)+"/"+encodeURIComponent(S.pass)+"/"+encodeURIComponent(ep.id)+"."+ext);
+ });
+}
+$("seasonSelect").onchange=()=>renderSeriesEpisodes(Number($("seasonSelect").value));
+$("seriesClose").onclick=()=>{
+ S.playSeq++;
+ $("seriesPicker").classList.remove("open");
+ $("seriesPicker").setAttribute("aria-hidden","true");
+};
+$("seriesPicker").onclick=e=>{if(e.target.id==="seriesPicker")$("seriesClose").click();};
 function b64Text(t){
  try{return decodeURIComponent(escape(atob(String(t||""))));}catch(e){return String(t||"");}
 }
