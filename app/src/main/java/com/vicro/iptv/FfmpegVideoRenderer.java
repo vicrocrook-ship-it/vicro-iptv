@@ -146,8 +146,7 @@ public class FfmpegVideoRenderer extends DecoderVideoRenderer {
             if (!tried) {
                 tried = true;
                 try {
-                    System.loadLibrary("ffmpegJNI"); // la del audio, primero
-                    System.loadLibrary("vicro_video");
+                    System.loadLibrary("vicro_video"); // FFmpeg propio con decodificador MPEG-1/2 de vídeo
                     loaded = true;
                 } catch (Throwable t) { loaded = false; }
             }
