@@ -49,6 +49,15 @@ public class PosterGridTapTest {
 
     @Test
     public void firstAndSecondPosterOpenInThreeCategories() {
+      try { runScenario(); } catch (Throwable t) {
+        // Visible como anotación en Actions (sin acceso a logs completos).
+        System.out.println("::error title=PosterGridTapTest::" +
+            String.valueOf(t).replace("\n"," | "));
+        if (t instanceof AssertionError) throw (AssertionError) t;
+        throw new AssertionError(t);
+      }
+    }
+    private void runScenario() {
         MainActivity a = Robolectric.buildActivity(MainActivity.class).create().get();
         assertNotNull(a.store);
         String[] cats = {"catA", "catB", "catC"};
