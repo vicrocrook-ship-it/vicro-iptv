@@ -36,7 +36,12 @@ public class MainActivity extends Activity {
     List<Models.Category> liveCats=new ArrayList<>(), movieCats=new ArrayList<>(), seriesCats=new ArrayList<>();
     // Caché por categoría del proveedor: tocar una categoría ya cargada no vuelve a la red.
     final Map<String,List<Models.Item>> liveByCat=new HashMap<>(), movieByCat=new HashMap<>(), seriesByCat=new HashMap<>();
-    final Set<String> loadingCats=new HashSet<>();
+    // Etapa 1: una descarga por categoría; todos los solicitantes esperan
+    // en pendingCats y reciben aviso al pintar caché y al terminar la red.
+    // El token identifica la carga vigente: una respuesta vieja nunca borra
+    // el estado de una carga nueva tras refrescar o cerrar sesión.
+    final Map<String,Object> loadingCats=new HashMap<>();
+    final Map<String,List<Runnable>> pendingCats=new HashMap<>();
     String liveGroup="all", movieGroup="all", seriesGroup="all";
     int loadGeneration=0; // respuestas viejas no pintan sobre la sesión/pestaña nueva
     ExoPlayer player; VicroPlayerView playerView;
@@ -815,29 +820,61 @@ public class MainActivity extends Activity {
         for(Models.Item it:items) if(seen.add(it.key())) main.add(it);
     }
     /** Carga una categoría sola (más liviano que todo el catálogo) y la cachea. */
+    void notifyPending(String key,boolean finish){
+        List<Runnable> waiting=pendingCats.get(key);
+        if(waiting==null) return;
+        List<Runnable> snapshot=new ArrayList<>(waiting);
+        if(finish) pendingCats.remove(key);
+        for(Runnable r:snapshot){ try{ r.run(); }catch(Throwable ignored){} }
+    }
+    void finishCategory(String key,Object token,int gen,boolean notify){
+        if(loadingCats.get(key)!=token) return; // carga vieja: no tocar la nueva
+        loadingCats.remove(key);
+        if(notify&&gen==loadGeneration) notifyPending(key,true);
+        else pendingCats.remove(key);
+    }
     void ensureCategory(String kind,String catId,Runnable after){
         if(catId==null||catId.equals("all")){ after.run(); return; }
         if(cacheFor(kind).containsKey(catId)){ after.run(); return; }
         String key=kind+":"+catId;
-        if(!loadingCats.add(key)){ after.run(); return; }
+        if(loadingCats.containsKey(key)){
+            // Ya se está descargando: esperar de verdad, no pintar vacío.
+            List<Runnable> waiting=pendingCats.get(key);
+            if(waiting==null){ waiting=new ArrayList<>(); pendingCats.put(key,waiting); }
+            if(!waiting.contains(after)) waiting.add(after);
+            return;
+        }
+        final Object token=new Object();
+        loadingCats.put(key,token);
+        List<Runnable> waiting=new ArrayList<>(); waiting.add(after);
+        pendingCats.put(key,waiting);
         final int gen=loadGeneration;
         // 1) Caché de disco de esa categoría: pinta al instante.
         catalogCache.loadCategoryAsync(kind,catId,cached->{
-            if(gen!=loadGeneration){ loadingCats.remove(key); return; }
+            if(gen!=loadGeneration||loadingCats.get(key)!=token){
+                finishCategory(key,token,gen,false); return;
+            }
             if(cached!=null&&!cached.isEmpty()&&!cacheFor(kind).containsKey(catId)){
-                cacheFor(kind).put(catId,cached); mergeItems(kind,cached); after.run();
+                cacheFor(kind).put(catId,cached); mergeItems(kind,cached);
+                notifyPending(key,false); // pinta ya; la red avisará otra vez
             }
             // 2) Red detrás: solo esa categoría (category_id), nunca todo el catálogo.
             client.streams(kind,catId,new XtreamClient.Cb<List<Models.Item>>(){
                 public void ok(List<Models.Item> v){
-                    loadingCats.remove(key);
-                    if(gen!=loadGeneration) return;
+                    if(gen!=loadGeneration||loadingCats.get(key)!=token){
+                        finishCategory(key,token,gen,false); return;
+                    }
                     cacheFor(kind).put(catId,v); mergeItems(kind,v);
-                    catalogCache.saveCategoryItems(kind,catId,v); after.run();
+                    catalogCache.saveCategoryItems(kind,catId,v);
+                    finishCategory(key,token,gen,true);
                 }
                 public void err(String m){
-                    loadingCats.remove(key);
-                    if(gen==loadGeneration && !cacheFor(kind).containsKey(catId)){ toast(m); after.run(); }
+                    if(gen!=loadGeneration||loadingCats.get(key)!=token){
+                        finishCategory(key,token,gen,false); return;
+                    }
+                    boolean hadCache=cacheFor(kind).containsKey(catId);
+                    if(!hadCache) toast(m);
+                    finishCategory(key,token,gen,true);
                 }
             });
         });
@@ -861,6 +898,10 @@ public class MainActivity extends Activity {
     void loadAll(){ refreshCatalog(false); }
     void refreshCatalog(boolean manual){
         final int gen=++loadGeneration;
+        // Las cargas de la generación anterior quedan invalidadas: sus
+        // respuestas no pintan ni borran el estado de cargas nuevas.
+        loadingCats.clear(); pendingCats.clear();
+        if(manual){ movieByCat.clear(); seriesByCat.clear(); }
         if(live.isEmpty()&&movies.isEmpty()) showLoading("Cargando tu Vicro TV…");
         else if(manual) toast("Actualizando contenido…");
         // Categorías primero (livianas): los chips de países/temas salen de aquí.
@@ -1754,7 +1795,7 @@ public class MainActivity extends Activity {
         store.clearSession(); // servidor/usuario/clave recordados fuera
         live.clear(); movies.clear(); series.clear();
         liveCats.clear(); movieCats.clear(); seriesCats.clear();
-        loadGeneration++; liveByCat.clear(); movieByCat.clear(); seriesByCat.clear(); loadingCats.clear();
+        loadGeneration++; liveByCat.clear(); movieByCat.clear(); seriesByCat.clear(); loadingCats.clear(); pendingCats.clear();
         liveCat="all"; gridCatMovie="all"; gridCatSeries="all"; gridQuery=""; liveQuery=""; liveFavOnly=false;
         liveGroup="all"; movieGroup="all"; seriesGroup="all";
         pinUnlocked=false; tab="home";
