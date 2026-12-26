@@ -1203,12 +1203,9 @@ public class MainActivity extends Activity {
         único hijo clicable/focusable: su zona marca favorito, el resto abre. */
     void setupPosterGrid(GridView rv){
         rv.setChoiceMode(GridView.CHOICE_MODE_NONE);
-        // GridView no tiene setItemsCanFocus (solo ListView): el corazón
-        // focusable + FOCUS_AFTER_DESCENDANTS lo hace alcanzable con D-pad.
-        rv.setOnItemClickListener((parent,view,pos,id)->{
-            Object it=parent.getItemAtPosition(pos);
-            if(it instanceof Models.Item) openItem((Models.Item)it);
-        });
+        // La tarjeta gestiona la apertura; GridView no duplica el evento.
+        // El botón de favorito conserva su listener independiente.
+        rv.setOnItemClickListener(null);
     }
     // ---------- PELÍCULAS / SERIES ----------
     String gridCatMovie="all", gridCatSeries="all", gridQuery="";
@@ -1841,13 +1838,12 @@ public class MainActivity extends Activity {
             :"episode".equals(it.type)?"🍿 Episodio":"🍿 Serie";
         meta.setText(kind+(it.rating==null||it.rating.isEmpty()?"":"  ⭐"+it.rating));
         ImageLoader.get(this).load(it.icon,img,dp(192),dp(240));
-        // En filas horizontales (inicio) abre la tarjeta directamente.
-        // En cuadrículas, GridView.onItemClick es la única ruta de apertura:
-        // así se evita que el primer elemento se quede solo con el foco.
-        // El botón de favorito mantiene su acción independiente.
-        card.setClickable(row);
-        card.setFocusable(row);
-        card.setOnClickListener(row ? v->openItem(it) : null);
+        // Una sola ruta de apertura para filas y cuadrículas: la tarjeta.
+        // El corazón es hijo clicable y conserva su acción independiente.
+        // GridView.onItemClick queda desactivado para evitar dobles eventos.
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v->openItem(it));
     }
     class PosterAdapter extends BaseAdapter {
         final List<Models.Item> items; final boolean row;
