@@ -2,6 +2,7 @@ plugins { id "com.android.application" }
 android {
     namespace "com.vicro.iptv"
     compileSdk 35
+    buildFeatures { buildConfig true }
     defaultConfig {
         applicationId "com.vicro.iptv"
         minSdk 26
