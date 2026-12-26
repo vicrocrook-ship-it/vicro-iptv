@@ -4,7 +4,7 @@ import static org.junit.Assert.*;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
-import android.widget.GridView;
+import androidx.recyclerview.widget.RecyclerView;
 import java.util.*;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -61,9 +61,8 @@ public class PosterGridTapTest {
             assertFalse(items.get(0).name.isEmpty());
             assertEquals(cat, items.get(0).categoryId);
 
-            GridView gv = new GridView(a);
+            RecyclerView gv = new RecyclerView(a);
             a.setupPosterGrid(gv);
-            gv.setNumColumns(3);
             gv.setAdapter(a.new PosterAdapter(items, false));
             int w = 1080, h = 1600;
             gv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
