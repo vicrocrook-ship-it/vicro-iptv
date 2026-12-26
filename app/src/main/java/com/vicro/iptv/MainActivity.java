@@ -1242,31 +1242,22 @@ public class MainActivity extends Activity {
     // hijo clicable dentro del ítem, AdapterView suprime el evento de ítem
     // y el toque solo selecciona. D-pad OK abre por onItemClick; selector transparente para que
     // no se confunda selección con foco (el borde ámbar es el foco real).
+    /** Interacción de grillas separada por dispositivo:
+        - móvil táctil: la tarjeta abre directamente; no se usa el click de GridView,
+          que puede consumir el primer toque como selección/foco.
+        - TV: tarjetas y favoritos reciben foco D-pad y cada uno tiene su acción.
+        No hay dos rutas de apertura para el mismo toque. */
     void setupPosterGrid(GridView rv){
         rv.setChoiceMode(GridView.CHOICE_MODE_NONE);
-        // En móviles táctiles la grilla no puede tomar foco: el primer toque
-        // debe ejecutar onItemClick, nunca quedarse solo en selección.
-        // En TV el foco pertenece a la grilla para navegar con D-pad.
         boolean tv=isTv();
         rv.setFocusable(tv);
         rv.setFocusableInTouchMode(false);
-        rv.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-        if(tv){
-            GradientDrawable sel=round(Color.TRANSPARENT,14); sel.setStroke(dp(3),ORANGE2);
-            android.graphics.drawable.StateListDrawable selector=new android.graphics.drawable.StateListDrawable();
-            selector.addState(new int[]{android.R.attr.state_focused},sel);
-            selector.addState(new int[]{android.R.attr.state_selected},sel);
-            selector.addState(new int[]{},new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-            rv.setSelector(selector);
-        }else{
-            rv.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-        }
-        // Única ruta de apertura de las cuadrículas: GridView.onItemClick.
-        // Las tarjetas no son clicables dentro de la grilla; el corazón sí.
-        rv.setOnItemClickListener((parent,view,pos,id)->{
-            Object it=parent.getItemAtPosition(pos);
-            if(it instanceof Models.Item) openItem((Models.Item)it);
-        });
+        rv.setItemsCanFocus(true);
+        rv.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        rv.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        // La apertura se hace en la tarjeta; no registrar OnItemClickListener
+        // evita duplicados y evita que la primera pulsación solo seleccione el ítem.
+        rv.setOnItemClickListener(null);
     }
     // ---------- PELÍCULAS / SERIES ----------
     String gridCatMovie="all", gridCatSeries="all", gridQuery="";
@@ -1891,6 +1882,7 @@ public class MainActivity extends Activity {
         Object[] h=(Object[])card.getTag();
         ImageView img=(ImageView)h[0]; Button fav=(Button)h[1];
         TextView name=(TextView)h[2], meta=(TextView)h[3];
+        boolean tv=isTv();
         fav.setText(store.isFav(it)?"❤️":"🤍");
         fav.setOnClickListener(v->{ boolean n=store.toggleFav(it); fav.setText(n?"❤️":"🤍");
             toast(n?"❤️ Añadido a favoritos":"Quitado de favoritos"); });
@@ -1899,16 +1891,16 @@ public class MainActivity extends Activity {
             :"episode".equals(it.type)?"🍿 Episodio":"🍿 Serie";
         meta.setText(kind+(it.rating==null||it.rating.isEmpty()?"":"  ⭐"+it.rating));
         ImageLoader.get(this).load(it.icon,img,dp(192),dp(240));
-        // Inicio: abre desde la tarjeta. Cuadrículas: abre SOLO desde
-        // GridView.onItemClick; así un hijo clicable no secuestra el evento.
-        // El corazón mantiene su clic independiente y nunca abre la ficha.
-        ((ViewGroup)card).setDescendantFocusability(row?ViewGroup.FOCUS_AFTER_DESCENDANTS:ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-        fav.setFocusable(row);
+        // Una sola ruta: el propio elemento abre. En móvil no toma foco,
+        // por lo que el primer toque siempre ejecuta la acción; en TV permite D-pad.
+        ((ViewGroup)card).setDescendantFocusability((row||tv)
+            ?ViewGroup.FOCUS_AFTER_DESCENDANTS:ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        fav.setFocusable(row||tv);
         fav.setFocusableInTouchMode(false);
-        card.setClickable(row);
-        card.setFocusable(row);
+        card.setClickable(true);
+        card.setFocusable(row||tv);
         card.setFocusableInTouchMode(false);
-        card.setOnClickListener(row ? v->openItem(it) : null);
+        card.setOnClickListener(v->openItem(it));
     }
     class PosterAdapter extends BaseAdapter {
         final List<Models.Item> items; final boolean row;
