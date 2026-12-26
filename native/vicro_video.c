@@ -25,6 +25,17 @@ static int64_t frame_pts_us(AVFrame *f) {
     return f->best_effort_timestamp; /* ya viene en us: pkt pts en us */
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_vicro_iptv_FfmpegVideoRenderer_00024NativeVideo_nativeSupportsCodec(JNIEnv *env, jclass cls,
+        jstring codecName) {
+    if (!codecName) return JNI_FALSE;
+    const char *name = (*env)->GetStringUTFChars(env, codecName, NULL);
+    if (!name) return JNI_FALSE;
+    const AVCodec *codec = avcodec_find_decoder_by_name(name);
+    (*env)->ReleaseStringUTFChars(env, codecName, name);
+    return codec ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jlong JNICALL
 Java_com_vicro_iptv_FfmpegVideoRenderer_00024NativeVideo_init(JNIEnv *env, jclass cls,
         jstring codecName, jbyteArray extra) {
@@ -39,6 +50,7 @@ Java_com_vicro_iptv_FfmpegVideoRenderer_00024NativeVideo_init(JNIEnv *env, jclas
     v->frame = av_frame_alloc();
     if (!v->ctx || !v->pkt || !v->frame) goto fail;
     v->ctx->thread_count = 4;
+    v->ctx->pkt_timebase = (AVRational){1, 1000000};
     v->ctx->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
     if (extra) {
         jsize n = (*env)->GetArrayLength(env, extra);
@@ -76,12 +88,16 @@ Java_com_vicro_iptv_FfmpegVideoRenderer_00024NativeVideo_decode(JNIEnv *env, jcl
         memcpy(copy, buf, size);
         memset(copy + size, 0, AV_INPUT_BUFFER_PADDING_SIZE);
         av_packet_unref(v->pkt);
-        v->pkt->data = copy;
-        v->pkt->size = size;
+        /* Transfiere la propiedad del buffer al AVPacket para que unref lo libere. */
+        if (av_packet_from_data(v->pkt, copy, size) < 0) {
+            av_free(copy);
+            return -1;
+        }
         v->pkt->pts = ptsUs;
         v->pkt->dts = ptsUs;
+        v->pkt->time_base = (AVRational){1, 1000000};
         int r = avcodec_send_packet(v->ctx, v->pkt);
-        av_packet_unref(v->pkt); /* libera copy (buf ref) */
+        av_packet_unref(v->pkt);
         if (r < 0 && r != AVERROR(EAGAIN)) return -1;
     } else {
         avcodec_send_packet(v->ctx, NULL); /* flush EOS */
