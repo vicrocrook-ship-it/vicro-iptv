@@ -34,3 +34,9 @@ dependencies {
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.robolectric:robolectric:4.14.1"
 }
+
+// La CI existente solo compila assembleDebug (sin permiso para editar el
+// workflow): las pruebas unitarias corren como parte de esa compilación.
+afterEvaluate {
+    tasks.named("assembleDebug").configure { dependsOn("testDebugUnitTest") }
+}
