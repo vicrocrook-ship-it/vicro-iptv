@@ -52,10 +52,9 @@ public class MainActivity extends Activity {
     /** Logo profesional aprobado (V dorada con play) en splash/login/cabecera. */
     ImageView logoImage(){
         ImageView iv=new ImageView(this);
-        int id=getResources().getIdentifier("logo_vicro","drawable",getPackageName());
-        if(id!=0) iv.setImageResource(id);
+        iv.setImageDrawable(new Brand.LogoDrawable(true));
         iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        iv.setContentDescription("Vicro TV");
+        iv.setContentDescription("Logotipo de Vicro TV");
         return iv;
     }
     GradientDrawable round(int color,int r){ GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(r)); return d; }
@@ -451,7 +450,7 @@ public class MainActivity extends Activity {
     void showSplash(){
         // Intro propia tipo MagisTV (animación nativa liviana, sin video ni
         // assets ajenos, sin audio): logo nuevo entra con zoom+brillo,
-        // nombre/eslogan suben, barra de carga; 2,4 s o toque para saltar.
+        // nombre/eslogan suben, barra de carga; 3 s o toque para saltar.
         // Es solo capa visual: login/caché/catálogo cargan detrás en onCreate.
         FrameLayout splash=new FrameLayout(this);
         splash.setBackground(new Brand.CinemaDrawable());
@@ -492,12 +491,12 @@ public class MainActivity extends Activity {
         // escalonados, línea se expande. Todo ViewPropertyAnimator (GPU).
         android.view.animation.Interpolator dec=new android.view.animation.DecelerateInterpolator();
         logo.setAlpha(0f); logo.setScaleX(0.55f); logo.setScaleY(0.55f);
-        logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(950)
-            .setInterpolator(new android.view.animation.OvershootInterpolator(1.4f)).start();
-        // Respiro/brillo suave tras entrar (sin audio, sin bloquear).
-        logo.animate().scaleX(1.04f).scaleY(1.04f).setStartDelay(1000).setDuration(650)
-            .setInterpolator(dec).withEndAction(()->
-                logo.animate().scaleX(1f).scaleY(1f).setDuration(550).setInterpolator(dec).start()).start();
+        logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(900)
+            .setInterpolator(new android.view.animation.OvershootInterpolator(1.25f))
+            .withEndAction(()->logo.animate().scaleX(1.045f).scaleY(1.045f)
+                .setDuration(350).setInterpolator(dec)
+                .withEndAction(()->logo.animate().scaleX(1f).scaleY(1f)
+                    .setDuration(450).setInterpolator(dec).start()).start()).start();
         for(View v:new View[]{name,slogan,line,loading,skip}){
             v.setAlpha(0f); v.setTranslationY(dp(26));
         }
@@ -507,7 +506,7 @@ public class MainActivity extends Activity {
         line.animate().alpha(1f).translationY(0).scaleX(1f).setStartDelay(820).setDuration(550).setInterpolator(dec).start();
         loading.animate().alpha(1f).translationY(0).setStartDelay(980).setDuration(500).setInterpolator(dec).start();
         skip.animate().alpha(0.85f).translationY(0).setStartDelay(1250).setDuration(500).setInterpolator(dec).start();
-        ticker.h.postDelayed(this::dismissSplash,2400);
+        ticker.h.postDelayed(this::dismissSplash,3000);
     }
     void dismissSplash(){
         if(splashView==null) return;
