@@ -19,7 +19,7 @@ import android.view.View;
  * Identidad visual propia de Vicro TV 2.2 — «Entretenimiento sin límites».
  *
  * Logotipo vectorial dibujado por código (sin imágenes): una «V» gruesa con
- * degradado ámbar→naranja y un triángulo de reproducción blanco integrado en
+ * degradado azul→violeta y un triángulo de reproducción blanco integrado en
  * su centro, sobre una baldosa azul noche con brillo superior. La misma
  * geometría se usa en splash, login, cabecera y (vía script PIL) en los
  * iconos launcher, para que la marca sea coherente en todas partes.
@@ -29,13 +29,13 @@ public final class Brand {
     private Brand() {}
 
     // Paleta de marca (coherente con MainActivity).
-    static final int AMBER   = 0xFFFFC400; // ámbar luminoso
-    static final int ORANGE  = 0xFFFF8A00; // naranja principal
-    static final int EMBER   = 0xFFFF6A00; // naranja profundo
+    static final int AMBER   = 0xFF9B7BFF; // violeta luminoso
+    static final int ORANGE  = 0xFF4F8CFF; // azul eléctrico
+    static final int EMBER   = 0xFF7047E8; // violeta profundo
     static final int NIGHT   = 0xFF070B16; // fondo cine
     static final int NIGHT_2 = 0xFF10182B; // panel
     static final int NIGHT_3 = 0xFF16203A; // panel claro
-    static final int CREAM   = 0xFFFFF7E8; // blanco cálido del play
+    static final int CREAM   = 0xFFF4F6FF; // blanco frío del play
 
     /**
      * Dibuja el logotipo dentro de {@code box} (cuadrado). Si {@code tile} es
