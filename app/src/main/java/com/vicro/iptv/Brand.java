@@ -185,6 +185,22 @@ public final class Brand {
         }
     }
 
+    /** Drawable reutilizable para ImageView, sin depender de recursos raster externos. */
+    public static class LogoDrawable extends Drawable {
+        private final boolean tile;
+        public LogoDrawable(boolean tile) { this.tile = tile; }
+        @Override public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.width() <= 0 || b.height() <= 0) return;
+            drawLogo(canvas, new RectF(b), tile);
+        }
+        @Override public void setAlpha(int alpha) {}
+        @Override public void setColorFilter(ColorFilter filter) {}
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        @Override public int getIntrinsicWidth() { return 256; }
+        @Override public int getIntrinsicHeight() { return 256; }
+    }
+
     /**
      * Fondo «sala de cine»: azul noche con resplandor ámbar superior, haces
      * diagonales muy tenues, motas de luz deterministas y viñeta. Se pinta
