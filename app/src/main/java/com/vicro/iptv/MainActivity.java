@@ -608,7 +608,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams eyeLp=new LinearLayout.LayoutParams(dp(56),LinearLayout.LayoutParams.MATCH_PARENT);
         eyeLp.leftMargin=dp(8);
         passRow.addView(eye,eyeLp);
-        srv.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);\n        usr.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);\n        pwd.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);\n        srv.setText(store.get("server","")); usr.setText(store.get("user",""));
+        srv.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+        usr.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
+        pwd.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);\n        srv.setText(store.get("server","")); usr.setText(store.get("user",""));
         if(store.getB("rememberPass",false)) pwd.setText(store.get("pass",""));
         CheckBox remUser=new CheckBox(this); remUser.setText("Recordar servidor y usuario");
         styleCheck(remUser);
