@@ -168,6 +168,15 @@ public class MainActivity extends Activity {
         MediaCodecSelector allDecoders=(mime,secure,tunneling)->{
             List<MediaCodecInfo> infos=new ArrayList<>(
                 MediaCodecSelector.DEFAULT.getDecoderInfos(mime,secure,tunneling));
+            // Si FFmpeg propio está disponible, no dejar que un decoder MPEG-2
+            // de software del sistema (que puede anunciar soporte y fallar/mostrar
+            // negro en ciertos Motorola) bloquee la ruta FFmpeg. Hardware real
+            // conserva prioridad; si FFmpeg no carga, se mantienen los decoders OEM.
+            String m=mime==null?"":mime.toLowerCase(Locale.ROOT);
+            boolean mpeg2=m.equals(MimeTypes.VIDEO_MPEG2)||m.equals("video/mpeg")
+                ||m.equals("video/mpeg2video")||m.equals("video/mp2v");
+            if(mpeg2 && FfmpegVideoRenderer.NativeVideo.supportsCodec("mpeg2video"))
+                infos.removeIf(info->!info.hardwareAccelerated);
             infos.sort((a,b)->Boolean.compare(b.hardwareAccelerated,a.hardwareAccelerated));
             return infos;
         };
