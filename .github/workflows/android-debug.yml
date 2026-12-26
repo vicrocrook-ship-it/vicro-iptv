@@ -14,8 +14,8 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - name: Android SDK + NDK r26
         uses: android-actions/setup-android@v3
-      - name: Instalar NDK 26.3.11579264 y build-tools 34
-        run: sdkmanager "ndk;26.3.11579264" "build-tools;34.0.0" "platforms;android-34"
+        with:
+          packages: "platform-tools platforms;android-34 build-tools;34.0.0 ndk;26.3.11579264"
       - name: Verificar wrapper Gradle 8.7 (hash oficial)
         run: |
           echo "cb0da6751c2b753a16ac168bb354870ebb1e162e9083f116729cec9c781156b8  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
