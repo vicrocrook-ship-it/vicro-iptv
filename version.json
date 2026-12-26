@@ -1,8 +1,8 @@
 {
-  "versionCode": 12,
-  "versionName": "2.8",
-  "apk_url": "https://github.com/vicrocrook-ship-it/vicro-iptv/releases/download/v2.8/vicro-iptv.apk",
-  "sha256": "eb07bef4e72bcc3d6874f0fb61fe33e1d8037fdb7742fb3d8e8fd63e9d85e01b",
-  "size": 6150091,
-  "notes": "Toque corregido en canales, peliculas, series, buscador y favoritos. Logo e intro. Audio MP2/AC3 automatico."
+  "versionCode": 13,
+  "versionName": "2.9",
+  "apk_url": "https://github.com/vicrocrook-ship-it/vicro-iptv/releases/download/v2.9/vicro-iptv.apk",
+  "sha256": "387a985304b0e95697900996937f34d2ed7ff053859753c2f043b491a98bd6a0",
+  "size": 6178967,
+  "notes": "Video MPEG-2 automatico (Caracol y similares), toque unico en peliculas/canales, ficha instantanea, corazon D-pad TV Box."
 }
