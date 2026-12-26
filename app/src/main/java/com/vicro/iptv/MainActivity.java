@@ -13,6 +13,8 @@ import android.text.*;
 import android.view.*;
 import android.widget.*;
 import androidx.media3.common.*;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 import androidx.media3.datasource.*;
 import androidx.media3.exoplayer.*;
 import androidx.media3.exoplayer.source.*;
@@ -435,7 +437,8 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams lp=vb.getLayoutParams(); lp.height=vh; vb.setLayoutParams(lp);
             }
             View gv=content.findViewWithTag("gridView");
-            if(gv instanceof GridView) ((GridView)gv).setNumColumns(landscape()||isTv()?6:3);
+            if(gv instanceof RecyclerView && ((RecyclerView)gv).getLayoutManager() instanceof GridLayoutManager)
+                ((GridLayoutManager)((RecyclerView)gv).getLayoutManager()).setSpanCount(landscape()||isTv()?6:3);
         }
     }
     @Override protected void onDestroy(){
@@ -1247,26 +1250,23 @@ public class MainActivity extends Activity {
         parent.addView(playerView,new FrameLayout.LayoutParams(-1,-1));
     }
 
-    // Patrón único de toque: la TARJETA abre (igual que la fila de canales,
-    // que sí funciona). GridView.onItemClick queda anulado: con un botón
-    // hijo clicable dentro del ítem, AdapterView suprime el evento de ítem
-    // y el toque solo selecciona. D-pad OK abre por onItemClick; selector transparente para que
-    // no se confunda selección con foco (el borde ámbar es el foco real).
-    /** Interacción de grillas separada por dispositivo:
-        - móvil táctil: la tarjeta abre directamente; no se usa el click de GridView,
-          que puede consumir el primer toque como selección/foco.
-        - TV: tarjetas y favoritos reciben foco D-pad y cada uno tiene su acción.
-        No hay dos rutas de apertura para el mismo toque. */
-    void setupPosterGrid(GridView rv){
-        rv.setChoiceMode(GridView.CHOICE_MODE_NONE);
-        boolean tv=isTv();
-        rv.setFocusable(tv);
+    void setupPosterGrid(RecyclerView rv){
+        // CAUSA RAÍZ (auditoría primer póster): GridView/AbsListView mantiene
+        // selección interna (posición 0 al cambiar de categoría/adapter) y su
+        // maquinaria de foco/selección intercepta el primer toque sobre el
+        // ítem seleccionado: la tarjeta se marca pero el click no llega a
+        // openItem. Las demás posiciones no están seleccionadas y sí abren.
+        // Corrección única: las grillas de pósters dejan de usar AbsListView.
+        // RecyclerView no tiene selección de ítem ni selector: el toque va
+        // directo a la tarjeta (única ruta de apertura) y el corazón conserva
+        // su propio click. En TV la tarjeta/corazón siguen focusables D-pad.
+        rv.setLayoutManager(new GridLayoutManager(this,landscape()||isTv()?6:3));
+        rv.setHasFixedSize(true);
+        rv.setItemAnimator(null);
+        rv.setFocusable(isTv());
         rv.setFocusableInTouchMode(false);
         rv.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-        rv.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-        // La apertura se hace en la tarjeta; no registrar OnItemClickListener
-        // evita duplicados y evita que la primera pulsación solo seleccione el ítem.
-        rv.setOnItemClickListener(null);
+        rv.setClipToPadding(false);
     }
     // ---------- PELÍCULAS / SERIES ----------
     String gridCatMovie="all", gridCatSeries="all", gridQuery="";
@@ -1286,9 +1286,8 @@ public class MainActivity extends Activity {
         HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false);
         LinearLayout chips=new LinearLayout(this); chips.setOrientation(LinearLayout.HORIZONTAL);
         chips.setPadding(dp(12),dp(2),dp(12),dp(8)); hsv.addView(chips); col.addView(hsv);
-        GridView rv=new GridView(this); rv.setTag("gridView"); setupPosterGrid(rv);
-        int cols=landscape()||isTv()?6:3;
-        rv.setNumColumns(cols); rv.setPadding(dp(8),0,dp(8),dp(8));
+        RecyclerView rv=new RecyclerView(this); rv.setTag("gridView"); setupPosterGrid(rv);
+        rv.setPadding(dp(8),0,dp(8),dp(8));
         col.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
         Button more=btn("Cargar más",false);
         more.setVisibility(View.GONE);
@@ -1312,9 +1311,10 @@ public class MainActivity extends Activity {
         more.setOnClickListener(v->{
             int end=Math.min(filtered.size(),shown[0]+300);
             if(adapterBox[0]!=null && end>shown[0]){
-                adapterBox[0].items.addAll(filtered.subList(shown[0],end));
+                int start=shown[0];
+                adapterBox[0].items.addAll(filtered.subList(start,end));
                 shown[0]=end;
-                adapterBox[0].notifyDataSetChanged();
+                adapterBox[0].notifyItemRangeInserted(start,end-start);
             }
             paintMore.run();
         });
@@ -1665,8 +1665,7 @@ public class MainActivity extends Activity {
         EditText q=input("Buscar canales, películas, series…",false);
         top.addView(back); top.addView(q,new LinearLayout.LayoutParams(0,-2,1));
         col.addView(top);
-        GridView rv=new GridView(this); setupPosterGrid(rv);
-        rv.setNumColumns(landscape()||isTv()?6:3);
+        RecyclerView rv=new RecyclerView(this); setupPosterGrid(rv);
         col.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
         q.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
@@ -1800,8 +1799,7 @@ public class MainActivity extends Activity {
             TextView e=tv("Todavía no tienes favoritos. Toca el 🤍 en un canal, película o serie.",15,MUT,false);
             e.setPadding(dp(18),dp(24),dp(18),dp(24)); col.addView(e);
         } else {
-            GridView rv=new GridView(this); setupPosterGrid(rv);
-            rv.setNumColumns(landscape()||isTv()?6:3);
+            RecyclerView rv=new RecyclerView(this); setupPosterGrid(rv);
             rv.setPadding(dp(8),0,dp(8),dp(8));
             rv.setAdapter(new PosterAdapter(new ArrayList<>(favs),false));
             col.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
@@ -1916,18 +1914,17 @@ public class MainActivity extends Activity {
             openItem(it);
         });
     }
-    class PosterAdapter extends BaseAdapter {
+    class PosterAdapter extends RecyclerView.Adapter<PosterAdapter.Holder> {
         final List<Models.Item> items; final boolean row;
         PosterAdapter(List<Models.Item> items,boolean row){ this.items=new ArrayList<>(items); this.row=row; }
-        public int getCount(){ return items.size(); }
-        public Object getItem(int p){ return items.get(p); }
-        public long getItemId(int p){ return p; }
-        public View getView(int p,View convert,ViewGroup parent){
-            View card=convert!=null?convert:createPosterCard(row); // recicla, no crea vistas sin parar
-            bindPosterCard(card,items.get(p),row,p);
-            card.setLayoutParams(new GridView.LayoutParams(-1,dp(215)));
-            return card;
+        class Holder extends RecyclerView.ViewHolder { Holder(View v){ super(v); } }
+        public Holder onCreateViewHolder(ViewGroup parent,int viewType){
+            View card=createPosterCard(row);
+            card.setLayoutParams(new RecyclerView.LayoutParams(-1,dp(215)));
+            return new Holder(card);
         }
+        public void onBindViewHolder(Holder h,int p){ bindPosterCard(h.itemView,items.get(p),row,p); }
+        public int getItemCount(){ return items.size(); }
     }
     class ChannelAdapter extends BaseAdapter {
         final List<Models.Item> items;
