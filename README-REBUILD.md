@@ -4,3 +4,5 @@ Reproductor híbrido: Media3 ExoPlayer 1.5.0 (hardware primero) + FFmpeg Jellyfi
 Sin keystore ni credenciales de firma en el repo. Release se firmará fuera del repo cuando Bryan autorice.
 CI: .github/workflows/android-debug.yml compila nativo (NDK del runner + headers FFmpeg 6.0 oficiales) y sube APK debug como artifact.
 Local: gradle :app:assembleDebug (requiere .so en app/src/main/jniLibs, generadas por native/build-native.sh).
+
+Nota: el workflow .github/workflows/android-debug.yml está en el ZIP/local; la integración GitHub actual no tiene permiso workflows para subirlo (403). Bryan/ChatGPT debe pegarlo una vez en la rama o ampliar permiso.
