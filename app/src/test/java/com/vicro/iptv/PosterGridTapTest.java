@@ -78,6 +78,9 @@ public class PosterGridTapTest {
 
             RecyclerView gv = new RecyclerView(a);
             a.setupPosterGrid(gv);
+            // Adjunta a la ventana: sin attach, View.post() del click queda
+            // en cola y nunca se ejecuta (falso negativo de la prueba).
+            a.rootFrame.addView(gv, new android.widget.FrameLayout.LayoutParams(1080, 1600));
             gv.setAdapter(a.new PosterAdapter(items, false));
             int w = 1080, h = 1600;
             gv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
@@ -99,6 +102,7 @@ public class PosterGridTapTest {
             tapCenter(gv, c0);
             boolean pos0 = a.rootFrame.findViewWithTag("overlay") != null;
             if (pos0) a.closeOverlay();
+            a.rootFrame.removeView(gv);
             assertTrue("pos1=" + pos1 + " pos0=" + pos0 + " en " + cat + diag, pos1 && pos0);
         }
     }
