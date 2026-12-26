@@ -15,7 +15,7 @@ jobs:
       - name: Android SDK + NDK r26
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-34 build-tools;34.0.0 ndk;26.3.11579264"
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;26.3.11579264"
       - name: Verificar wrapper Gradle 8.7 (hash oficial)
         run: |
           echo "cb0da6751c2b753a16ac168bb354870ebb1e162e9083f116729cec9c781156b8  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
@@ -37,8 +37,8 @@ jobs:
         run: |
           APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
           echo "APK=$APK"
-          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | head -3
-          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | grep -q "name='com.vicro.iptv.debug'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | head -3
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "name='com.vicro.iptv.debug'"
           unzip -l "$APK" | grep -E "lib/(arm64-v8a|armeabi-v7a)/lib(vicro_video|ffmpegJNI)\.so"
           for so in lib/arm64-v8a/libvicro_video.so lib/armeabi-v7a/libvicro_video.so lib/arm64-v8a/libffmpegJNI.so lib/armeabi-v7a/libffmpegJNI.so; do
             unzip -l "$APK" | grep -q "$so" || { echo "FALTA $so"; exit 1; }
