@@ -1261,7 +1261,6 @@ public class MainActivity extends Activity {
         boolean tv=isTv();
         rv.setFocusable(tv);
         rv.setFocusableInTouchMode(false);
-        rv.setItemsCanFocus(true);
         rv.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         rv.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         // La apertura se hace en la tarjeta; no registrar OnItemClickListener
