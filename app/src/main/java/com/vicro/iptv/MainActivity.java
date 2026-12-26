@@ -1196,23 +1196,12 @@ public class MainActivity extends Activity {
         parent.addView(playerView,new FrameLayout.LayoutParams(-1,-1));
     }
 
-    /** v2.9 UN SOLO camino de toque en grillas (películas/series/buscador/
-        favoritos): GridView.onItemClick y nada más. La tarjeta NO es clicable
-        (antes tarjeta+grilla disparaban dos veces: la primera abría la ficha,
-        la segunda la cerraba y parecía que no respondía). El corazón es
-        clicable pero NO focusable en cuadrícula: su zona marca favorito,
-        el resto abre. */
+    // Patrón único de toque: cuadrícula abre SOLO por GridView.onItemClick;
+    // filas de Inicio abren por la tarjeta. En cuadrícula ningún descendiente
+    // es focusable (un hijo focusable en un AdapterView se come el primer
+    // toque como foco y suprime onItemClick). El corazón conserva clic propio.
     void setupPosterGrid(GridView rv){
         rv.setChoiceMode(GridView.CHOICE_MODE_NONE);
-        // UN SOLO camino en cuadrícula: GridView.onItemClick abre.
-        // Tarjeta y corazón NO son focusables en cuadrícula (ver
-        // bindPosterCard): un descendiente focusable dentro de un
-        // AdapterView se come el primer toque como foco/selección
-        // (primer póster con borde, sin abrir) y suprime onItemClick.
-        // El corazón sigue clicable: su zona marca favorito, el
-        // resto de la tarjeta abre. Con D-pad, GridView mueve la
-        // selección y OK dispara este mismo onItemClick; el
-        // favorito en TV se marca desde la ficha.
         rv.setOnItemClickListener((parent,view,pos,id)->{
             Object it=parent.getItemAtPosition(pos);
             if(it instanceof Models.Item) openItem((Models.Item)it);
@@ -1815,7 +1804,7 @@ public class MainActivity extends Activity {
     View createPosterCard(boolean row){
         LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(focusBg(PANEL,14)); card.setPadding(dp(6),dp(6),dp(6),dp(8));
-        card.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS); // corazón D-pad
+        card.setDescendantFocusability(row?ViewGroup.FOCUS_AFTER_DESCENDANTS:ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         FrameLayout imgBox=new FrameLayout(this);
         ImageView img=new ImageView(this); img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         img.setClickable(false); img.setFocusable(false);
@@ -1823,7 +1812,7 @@ public class MainActivity extends Activity {
         imgBox.addView(img,new FrameLayout.LayoutParams(-1,-1));
         Button fav=new Button(this); fav.setTextSize(13); fav.setBackground(focusBg(0xAA070B16,20));
         fav.setPadding(dp(4),0,dp(4),0);
-        fav.setFocusable(true); fav.setFocusableInTouchMode(false); fav.setClickable(true);
+        fav.setFocusable(row); fav.setFocusableInTouchMode(false); fav.setClickable(true); // en cuadrícula nunca focusable
         fav.setContentDescription("Favorito");
         FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(dp(38),dp(38),Gravity.TOP|Gravity.END);
         fp.setMargins(0,dp(4),dp(4),0); imgBox.addView(fav,fp);
