@@ -9,6 +9,7 @@
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
+.more{display:block;width:min(100%,360px);margin:18px auto 28px;padding:13px 18px;border:1px solid var(--line);border-radius:13px;background:var(--panel2);color:var(--txt);font-weight:700}.more:active{transform:scale(.98)}
 :root{--bg:#07090f;--panel:#10141f;--panel2:#171d2c;--line:#232b40;--txt:#f2f5fb;--mut:#93a0b8;--acc:#ffb300;--acc2:#ff5722}
 body{background:radial-gradient(1000px 500px at 80% -10%,#1c2a4a 0,var(--bg) 55%);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100dvh}
 button,input{font:inherit;color:inherit}button{cursor:pointer}
@@ -129,7 +130,7 @@ video{flex:1;width:100%;min-height:0;background:#000}
 <input id="search" type="text" placeholder="🔎 Buscar canal, película o serie…">
 <button class="hbtn" id="logout" type="button">Salir</button></header>
 <main><nav id="nav"></nav>
-<div id="content"><h2 id="title">Canales</h2><div id="count"></div><div class="grid" id="grid"></div><div class="empty" id="empty" hidden></div></div></main>
+<div id="content"><h2 id="title">Canales</h2><div id="count"></div><div class="grid" id="grid"></div><button class="more" id="more" type="button" hidden>Mostrar más</button><div class="empty" id="empty" hidden></div></div></main>
 </section>
 
 <div id="player">
@@ -148,7 +149,7 @@ function storeGet(k){try{return JSON.parse(localStorage.getItem(k)||"null");}cat
 function storeSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
 function storeDel(k){try{localStorage.removeItem(k);}catch(e){}}
 let S={server:"",user:"",pass:"",bridge:"",items:[],allItems:[],cats:[],section:"live",cat:"all",
- favs:new Set(),favKey:"",hls:null,loadSeq:0,playSeq:0};
+ favs:new Set(),favKey:"",hls:null,loadSeq:0,playSeq:0,filtered:[],rendered:0,pageSize:80};
 function msg(t){const m=$("loginMsg");m.textContent=t;m.className="msg"+(t?" err":"");}
 (function(){const b=storeGet("vicroBridge");if(typeof b==="string")$("bridge").value=b;
  const r=storeGet("vicroLogin");if(!r||typeof r!=="object")return;
@@ -265,21 +266,37 @@ function applyFilter(){
  if(S.cat==="favs")items=items.filter(i=>S.favs.has(i.id));
  else if(S.cat!=="all")items=items.filter(i=>i.catId===S.cat);
  if(q)items=items.filter(i=>norm(i.name).includes(q));
- S.items=items.slice(0,600);
+ S.filtered=items;S.rendered=0;S.items=[];
  $("title").textContent=S.cat==="favs"?"❤️ Favoritos":SECTIONS[S.section].t;
- $("count").textContent=items.length+" resultado"+(items.length===1?"":"s")+
-  (items.length>600?" (mostrando 600, usa el buscador)":"");
+ $("count").textContent=items.length+" resultado"+(items.length===1?"":"s");
  $("empty").hidden=items.length>0;
  $("empty").textContent=S.cat==="favs"?"Todavía no tienes favoritos. Toca el corazón de un canal.":
   "Nada por aquí con ese filtro.";
- $("grid").innerHTML=S.items.map((i,n)=>'<div class="chwrap"><button class="ch" data-n="'+n+'">'+
-  (i.logo?'<img src="'+esc(i.logo)+'" loading="lazy" alt="" onerror="this.outerHTML=\'<div class=noimg>📺</div>\'">':'<div class="noimg">📺</div>')+
+ $("grid").innerHTML="";
+ renderMore();
+}
+function renderMore(){
+ const end=Math.min(S.rendered+S.pageSize,S.filtered.length);
+ const chunk=S.filtered.slice(S.rendered,end);
+ if(!chunk.length){$("more").hidden=true;return;}
+ const offset=S.items.length;
+ S.items.push(...chunk);
+ $("grid").insertAdjacentHTML("beforeend",chunk.map((i,n)=>'<div class="chwrap"><button class="ch" data-n="'+(offset+n)+'">'+
+  (i.logo?'<img src="'+esc(i.logo)+'" loading="lazy" decoding="async" alt="" onerror="this.outerHTML=\\'<div class=noimg>📺</div>\\'">':'<div class="noimg">📺</div>')+
   '<span class="name">'+esc(i.name)+'</span><span class="grp">'+esc(i.catName)+
   (i.rating?" · ⭐ "+esc(i.rating):"")+"</span></button>"+
-  '<button class="fav" data-fav="'+n+'" aria-label="Favorito">'+(S.favs.has(i.id)?"❤️":"🤍")+"</button></div>").join("");
- $("grid").querySelectorAll(".ch").forEach(el=>el.onclick=()=>play(S.items[+el.dataset.n]));
- $("grid").querySelectorAll(".fav").forEach(el=>el.onclick=()=>toggleFav(S.items[+el.dataset.fav]));
+  '<button class="fav" data-fav="'+(offset+n)+'" aria-label="Favorito">'+(S.favs.has(i.id)?"❤️":"🤍")+"</button></div>").join(""));
+ const cards=$("grid").querySelectorAll(".chwrap");
+ for(let n=offset;n<S.items.length;n++){
+  const card=cards[n];
+  card.querySelector(".ch").onclick=()=>play(S.items[n]);
+  card.querySelector(".fav").onclick=()=>toggleFav(S.items[n]);
+ }
+ S.rendered=end;
+ $("more").hidden=end>=S.filtered.length;
+ $("more").textContent="Mostrar más ("+Math.min(S.pageSize,S.filtered.length-end)+" de "+(S.filtered.length-end)+")";
 }
+$("more").onclick=renderMore;
 function toggleFav(i){
  if(!i)return;
  if(S.favs.has(i.id))S.favs.delete(i.id);else S.favs.add(i.id);
