@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Vicro TV · La innovación</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23ffb300'/%3E%3Ctext x='50' y='72' font-size='62' font-weight='900' text-anchor='middle' fill='%2314100a'%3EV%3C/text%3E%3C/svg%3E">
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+.more{display:block;width:min(100%,360px);margin:18px auto 28px;padding:13px 18px;border:1px solid var(--line);border-radius:13px;background:var(--panel2);color:var(--txt);font-weight:700}.more:active{transform:scale(.98)}
+:root{--bg:#07090f;--panel:#10141f;--panel2:#171d2c;--line:#232b40;--txt:#f2f5fb;--mut:#93a0b8;--acc:#ffb300;--acc2:#ff5722}
+body{background:radial-gradient(1000px 500px at 80% -10%,#1c2a4a 0,var(--bg) 55%);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100dvh}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#login{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{width:min(430px,100%);background:rgba(16,20,31,.92);border:1px solid var(--line);border-radius:22px;padding:30px 26px;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+.logo{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.logo .mark{width:52px;height:52px;border-radius:15px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;font-size:27px;font-weight:900;color:#14100a}
+.logo h1{font-size:30px}.logo h1 span{color:var(--acc)}
+.sub{color:var(--mut);font-size:14px;margin-bottom:20px;line-height:1.45}
+label{display:block;font-size:13px;color:var(--mut);margin:13px 0 6px;font-weight:600}
+input[type=text],input[type=password]{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:16px}
+input::placeholder{color:#5c6a84}
+.check{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;color:var(--mut);margin-top:14px;line-height:1.4;cursor:pointer}
+.check input{width:19px;height:19px;accent-color:var(--acc);flex:none;margin-top:1px}
+.btn{width:100%;margin-top:20px;border:0;border-radius:13px;padding:15px;font-size:17px;font-weight:800;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#14100a}
+.btn:disabled{opacity:.55}
+.msg{display:none;margin-top:15px;padding:13px;border-radius:12px;font-size:14px;line-height:1.5}
+.msg.err{display:block;background:rgba(255,82,82,.13);border:1px solid rgba(255,82,82,.45)}
+.secure{margin-top:17px;font-size:12.5px;color:var(--mut);line-height:1.55;text-align:center}
+#app{display:none;height:100dvh;flex-direction:column}
+header{display:flex;align-items:center;gap:14px;padding:13px 18px;border-bottom:1px solid var(--line);background:rgba(10,13,20,.9)}
+header .mark{width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;font-weight:900;color:#14100a;font-size:20px}
+header b{font-size:20px}header b span{color:var(--acc)}
+#search{flex:1;min-width:0;max-width:520px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-size:15px}
+.hbtn{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:10px 14px;font-weight:700}
+main{flex:1;display:flex;min-height:0}
+nav{width:235px;flex:none;border-right:1px solid var(--line);padding:14px 10px;overflow:auto;background:rgba(13,17,27,.75)}
+nav h3{font-size:12px;letter-spacing:.14em;color:var(--mut);margin:12px 8px 7px}
+.cat{display:block;width:100%;text-align:left;background:none;border:0;padding:11px 12px;border-radius:10px;color:#cdd6e8;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cat.on{background:linear-gradient(135deg,rgba(255,179,0,.25),rgba(255,87,34,.22));color:#fff;font-weight:700}
+#content{flex:1;overflow:auto;padding:18px}
+#content h2{font-size:22px;margin-bottom:4px}
+#count{color:var(--mut);font-size:13.5px;margin-bottom:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:13px}
+.chwrap{position:relative}
+.ch{width:100%;height:100%;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;text-align:left;min-height:128px;display:flex;flex-direction:column;gap:8px}
+.ch:hover{border-color:var(--acc)}
+.ch img{width:52px;height:52px;object-fit:contain;border-radius:10px;background:#fff2}
+.noimg{width:52px;height:52px;border-radius:10px;background:linear-gradient(135deg,#26324e,#141b2c);display:grid;place-items:center;font-size:23px}
+.ch .name{font-weight:700;font-size:14.5px;line-height:1.3}
+.ch .grp{color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fav{position:absolute;top:6px;right:6px;font-size:20px;padding:6px;background:none;border:0;line-height:1}
+.empty{color:var(--mut);padding:45px 10px;text-align:center;line-height:1.6}
+#player{display:none;position:fixed;inset:0;background:#000;z-index:50;flex-direction:column}
+#player.open{display:flex}
+#pbar{display:flex;align-items:center;gap:12px;padding:12px 16px;background:rgba(8,10,16,.95)}
+#pbar b{flex:1;min-width:90px;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player-select{max-width:145px;min-width:90px;padding:8px 9px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--txt);font-size:12px}
+.player-select[hidden]{display:none}
+@media(max-width:600px){#pbar{gap:7px;padding:9px;flex-wrap:wrap}#pbar b{flex-basis:calc(100% - 110px);order:2}.player-select{flex:1;max-width:none;min-width:0;order:3}#pfull{order:4}}
+video{flex:1;width:100%;min-height:0;background:#000}
+#epg{padding:11px 16px;background:rgba(8,10,16,.95);color:#cdd6e8;font-size:14px;line-height:1.55}
+#epg:empty{display:none}
+#perr{display:none;padding:13px 16px;background:#2a1010;color:#ffcdd2;font-size:14.5px;line-height:1.55}
+@media(max-width:760px){nav{width:148px;padding:10px 6px}.cat{font-size:13.5px;padding:10px 8px}.grid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px}#content{padding:13px}header b{display:none}}
+@media(min-width:1500px){.grid{grid-template-columns:repeat(auto-fill,minmax(205px,1fr))}.ch{min-height:155px}.cat{font-size:17px;padding:13px}}
+
+/* Selector de temporadas y episodios */
+.series-picker{display:none;position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.76);align-items:flex-end;justify-content:center;padding:14px}.series-picker.open{display:flex}.series-panel{width:min(680px,100%);max-height:min(82svh,760px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:0 24px 80px #0009}.series-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}.series-head b{display:block;font-size:18px}.series-head small{display:block;color:var(--mut);margin-top:4px}.season-label{display:block;color:var(--mut);font-size:12px;margin:8px 0}.series-panel select{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--txt)}.episode-list{display:grid;gap:8px;margin-top:12px}.episode{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--txt)}.episode strong{display:block;font-size:13.5px}.episode small{display:block;color:var(--mut);font-size:11.5px;margin-top:4px}.episode .epnum{flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#ffffff10;color:var(--acc);font-weight:800}
+/* Vicro Mobile Refresh: navegación compacta y controles táctiles */
+@media(max-width:600px){
+  body{min-height:100svh}
+  #app{height:100svh}
+  header{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:9px;padding:10px 12px}
+  header b{display:block;font-size:18px}
+  #search{grid-column:1/-1;grid-row:2;width:100%;max-width:none;padding:12px 14px;border-radius:14px}
+  .hbtn{padding:10px 12px}
+  main{flex-direction:column;min-height:0}
+  nav{order:2;width:100%;flex:none;display:flex;align-items:center;gap:7px;padding:9px 10px calc(9px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;background:rgba(13,17,27,.97)}
+  nav::-webkit-scrollbar{display:none}
+  nav h3{display:none}
+  .cat{display:inline-flex;align-items:center;justify-content:center;width:auto;flex:none;padding:10px 13px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:13px}
+  .cat.on{border-color:rgba(255,179,0,.55);background:linear-gradient(135deg,rgba(255,179,0,.25),rgba(255,87,34,.2))}
+  #content{order:1;flex:1;min-height:0;padding:15px 12px 20px;overscroll-behavior:contain}
+  #content h2{font-size:20px}
+  #count{margin-bottom:13px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .ch{min-height:116px;padding:12px;border-radius:14px;gap:7px}
+  .ch img,.noimg{width:44px;height:44px}
+  .ch .name{font-size:13.5px}
+  .ch .grp{font-size:11.5px}
+  .fav{top:3px;right:3px;padding:7px;font-size:18px}
+  #player{height:100svh}
+  #pbar{padding:calc(10px + env(safe-area-inset-top)) 10px 10px;gap:8px}
+  #pbar b{font-size:14px}
+  #pfull{font-size:12px;padding:9px}
+  #epg{padding:10px 12px calc(10px + env(safe-area-inset-bottom));font-size:12.5px}
+}
+@media(min-width:390px) and (max-width:600px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:360px){
+  header{grid-template-columns:34px minmax(0,1fr) auto;padding:8px}
+  header .mark{width:34px;height:34px}
+  header b{font-size:16px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ch{min-height:108px;padding:9px}
+  .cat{padding:9px 11px}
+}
+
+</style>
+</head>
+<body>
+<section id="login"><div class="card">
+<div class="logo"><div class="mark">V</div><h1>Vicro <span>TV</span></h1></div>
+<p class="sub"><b>La innovación.</b> Ingresa con las credenciales de <b>tu</b> IPTV: no van dentro de la app ni pasan por terceros. Si tu servidor es http, pega abajo la dirección de <b>tu puente</b> para entrar desde el navegador.</p>
+<form id="formX">
+<label for="server">Servidor</label><input id="server" type="text" inputmode="url" placeholder="http://tu-servidor.com:8080" autocomplete="url" required>
+<label for="user">Usuario</label><input id="user" type="text" placeholder="Tu usuario" autocomplete="username" required>
+<label for="pass">Contraseña</label><input id="pass" type="password" placeholder="Tu contraseña" autocomplete="current-password" required>
+<label for="bridge">Puente (opcional, para servidores http)</label><input id="bridge" type="text" inputmode="url" placeholder="https://vicro-tv.tu-cuenta.workers.dev" autocomplete="off">
+<label class="check"><input type="checkbox" id="remember"> Recordar servidor y usuario en este dispositivo</label>
+<label class="check"><input type="checkbox" id="rememberPass"> Recordar también la contraseña en este dispositivo (queda guardada sin cifrar: actívalo solo en tu celular o TV)</label>
+<button class="btn" id="btnX" type="submit">▶ Entrar</button>
+</form>
+<div class="msg" id="loginMsg" role="alert"></div>
+<p class="secure">🔒 Tu contraseña no se guarda salvo que marques la opción de arriba. Solo viaja a tu servidor IPTV, directo o por tu propio puente: nunca a terceros.</p>
+</div></section>
+
+<section id="app">
+<header><div class="mark">V</div><b>Vicro <span>TV</span></b>
+<input id="search" type="text" placeholder="🔎 Buscar canal, película o serie…">
+<button class="hbtn" id="logout" type="button">Salir</button></header>
+<main><nav id="nav"></nav>
+<div id="content"><h2 id="title">Canales</h2><div id="count"></div><div class="grid" id="grid"></div><button class="more" id="more" type="button" hidden>Mostrar más</button><div class="empty" id="empty" hidden></div></div></main>
+</section>
+
+<div id="seriesPicker" class="series-picker" aria-hidden="true"><div class="series-panel"><div class="series-head"><div><b id="seriesTitle">Serie</b><small id="seriesSubtitle">Selecciona temporada y episodio</small></div><button class="hbtn" id="seriesClose" type="button">Cerrar ✕</button></div><label class="season-label" for="seasonSelect">Temporada</label><select id="seasonSelect"></select><div id="episodeList" class="episode-list"></div></div></div>
+
+<div id="player">
+<div id="pbar"><button class="hbtn" id="pclose" type="button">← Volver</button><b id="ptitle"></b><select id="qualitySelect" class="player-select" aria-label="Calidad" hidden><option value="-1">Auto</option></select><select id="audioSelect" class="player-select" aria-label="Audio" hidden></select><select id="subtitleSelect" class="player-select" aria-label="Subtítulos" hidden><option value="-1">Subtítulos: off</option></select><button class="hbtn" id="pfull" type="button">⛶ Pantalla completa</button></div>
+<video id="video" controls autoplay playsinline></video>
+<div id="perr"></div><div id="epg"></div>
+</div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const asArray=v=>Array.isArray(v)?v:(v&&typeof v==="object"?Object.values(v):[]);
+function storeGet(k){try{return JSON.parse(localStorage.getItem(k)||"null");}catch(e){return null;}}
+function storeSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+function storeDel(k){try{localStorage.removeItem(k);}catch(e){}}
+let S={server:"",user:"",pass:"",bridge:"",items:[],allItems:[],cats:[],section:"live",cat:"all",
+ favs:new Set(),favKey:"",hls:null,loadSeq:0,playSeq:0,filtered:[],rendered:0,pageSize:80,seriesData:null,seriesItem:null};
+function msg(t){const m=$("loginMsg");m.textContent=t;m.className="msg"+(t?" err":"");}
+(function(){const b=storeGet("vicroBridge");if(typeof b==="string")$("bridge").value=b;
+ const r=storeGet("vicroLogin");if(!r||typeof r!=="object")return;
+ $("server").value=r.server||"";$("user").value=r.user||"";$("remember").checked=true;
+ if(r.pass){$("pass").value=r.pass;$("rememberPass").checked=true;}})();
+$("rememberPass").onchange=e=>{if(e.target.checked)$("remember").checked=true;};
+$("remember").onchange=e=>{if(!e.target.checked)$("rememberPass").checked=false;};
+function normServer(v){
+ v=String(v||"").trim().replace(/\s+/g,"");
+ v=v.replace(/\/player_api\.php.*$/i,"").replace(/\/+$/,"");
+ if(!/^https?:\/\//i.test(v))v="http://"+v;
+ let u;try{u=new URL(v);}catch(e){throw new Error("badserver");}
+ if(!u.hostname)throw new Error("badserver");
+ /* Solo esquema + host + puerto (+ ruta base si el proveedor la usa);
+    fuera usuario/clave incrustados, query y fragmento. */
+ return u.protocol+"//"+u.host+u.pathname.replace(/\/+$/,"");
+}
+function normBridge(v){
+ v=String(v||"").trim().replace(/\s+/g,"").replace(/\/+$/,"");
+ if(!v)return "";
+ if(!/^https?:\/\//i.test(v))v="https://"+v;
+ let u;try{u=new URL(v);}catch(e){throw new Error("badbridge");}
+ const local=u.hostname==="localhost"||u.hostname==="127.0.0.1";
+ if(u.protocol!=="https:"&&!local)throw new Error("badbridge");
+ if(!u.hostname)throw new Error("badbridge");
+ return u.protocol+"//"+u.host+u.pathname.replace(/\/+$/,"");
+}
+async function api(action,extra){
+ const u=S.server+"/player_api.php?username="+encodeURIComponent(S.user)+
+  "&password="+encodeURIComponent(S.pass)+
+  (action?"&action="+encodeURIComponent(action):"")+(extra||"");
+ let r;
+ try{
+  r=S.bridge?await fetch(S.bridge+"/api",{method:"POST",cache:"no-store",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({target:u}),
+    signal:AbortSignal.timeout(25000)})
+   :await fetch(u,{cache:"no-store",signal:AbortSignal.timeout(20000)});
+ }catch(e){throw new Error(e&&e.name==="TimeoutError"?"timeout":"cors");}
+ if(!r.ok)throw new Error("http"+r.status);
+ try{return await r.json();}catch(e){throw new Error("badjson");}
+}
+function favKeyFor(){
+ /* Favoritos separados por servidor+usuario, sin guardar la clave. */
+ let h=0;const s=S.server+"|"+S.user;
+ for(let i=0;i<s.length;i++)h=((h<<5)-h+s.charCodeAt(i))|0;
+ return "vicroFavs:"+(h>>>0).toString(36);
+}
+$("formX").onsubmit=async e=>{e.preventDefault();msg("");
+ try{S.server=normServer($("server").value);}catch(err){
+  msg("Esa dirección de servidor no se entiende. Escríbela así: http://tu-servidor.com:8080");return;}
+ S.user=$("user").value.trim();S.pass=$("pass").value;
+ try{S.bridge=normBridge($("bridge").value);}catch(err){
+  msg("Esa dirección de puente no se entiende. Pégala así: https://vicro-tv.tu-cuenta.workers.dev");return;}
+ if(S.bridge)storeSet("vicroBridge",S.bridge);else storeDel("vicroBridge");
+ if(!S.bridge&&location.protocol==="https:"&&/^http:\/\//i.test(S.server)){
+  msg("Tu servidor es http y esta página se abrió en https: el navegador bloquea esa mezcla por seguridad. Pega arriba la dirección de tu puente (gratis, en tu cuenta) para entrar desde el navegador, o pide a tu proveedor un servidor https. Tu clave no se envió a ningún tercero.");return;}
+ $("btnX").disabled=true;$("btnX").textContent="Conectando…";
+ try{
+  const info=await api("");
+  if(!info||!info.user_info||Number(info.user_info.auth)!==1)throw new Error("auth");
+  if(info.user_info.status&&String(info.user_info.status).toLowerCase()!=="active")
+   throw new Error("status:"+info.user_info.status);
+  if($("remember").checked)
+   storeSet("vicroLogin",{server:S.server,user:S.user,pass:$("rememberPass").checked?S.pass:""});
+  else storeDel("vicroLogin");
+  S.favKey=favKeyFor();
+  const f=storeGet(S.favKey);S.favs=new Set(Array.isArray(f)?f:[]);
+  await loadSection("live");showApp();
+ }catch(err){
+  msg(err.message==="auth"?"Usuario o contraseña incorrectos. Revisa las credenciales que te dio tu proveedor IPTV.":
+   err.message.startsWith("status:")?"Tu cuenta IPTV no está activa ("+err.message.slice(7)+"). Habla con tu proveedor.":
+   err.message==="timeout"?"Tu servidor no respondió a tiempo. Revisa la dirección/puerto y tu internet, e inténtalo de nuevo.":
+   err.message==="badjson"?"Tu servidor respondió algo que no es Xtream Codes. Revisa que la dirección sea la de tu proveedor IPTV.":
+   err.message==="cors"?(S.bridge?"No se pudo conectar por tu puente. Revisa que la dirección del puente esté bien pegada y que tu servidor IPTV esté activo; si el puente responde «puente activo» al abrirlo, el problema es el servidor o las credenciales.":"No se pudo conectar directo con tu servidor. Puede estar caído, la dirección/puerto estar mal, o el servidor no permitir conexión desde el navegador (CORS). Si tu servidor es http, usa tu puente propio; no mandamos tu clave a ningún proxy de terceros."):
+   "El servidor respondió con error ("+err.message+"). Revisa la dirección e inténtalo de nuevo.");
+ }finally{$("btnX").disabled=false;$("btnX").textContent="▶ Entrar";}
+};
+const SECTIONS={live:{t:"📺 En vivo",cats:"get_live_categories",streams:"get_live_streams"},
+ vod:{t:"🎬 Películas",cats:"get_vod_categories",streams:"get_vod_streams"},
+ series:{t:"🍿 Series",cats:"get_series_categories",streams:"get_series"}};
+async function loadSection(sec){
+ const seq=++S.loadSeq;
+ const res=await Promise.all([api(SECTIONS[sec].cats),api(SECTIONS[sec].streams)]);
+ if(seq!==S.loadSeq)return; /* llegó tarde: manda la última sección pedida */
+ S.section=sec;S.cat="all";
+ S.cats=asArray(res[0]).filter(c=>c&&c.category_id!=null)
+  .map(c=>({id:String(c.category_id),name:String(c.category_name||"Sin nombre")}));
+ const catName=id=>(S.cats.find(c=>c.id===String(id))||{}).name||"Sin categoría";
+ S.allItems=asArray(res[1]).filter(s=>s&&(s.stream_id!=null||s.series_id!=null))
+  .map(s=>({id:sec+":"+(s.stream_id??s.series_id),streamId:s.stream_id??s.series_id,
+   name:String(s.name||"Sin nombre"),logo:String(s.stream_icon||s.cover||""),
+   catId:String(s.category_id??""),catName:catName(s.category_id),
+   ext:String(s.container_extension||"mp4").replace(/[^a-z0-9]/gi,"")||"mp4",
+   kind:sec,rating:s.rating||""}));
+ renderNav();applyFilter();
+}
+function renderNav(){
+ const h="<h3>SECCIÓN</h3>"+Object.keys(SECTIONS).map(k=>
+  '<button class="cat '+(S.section===k?"on":"")+'" data-sec="'+k+'">'+SECTIONS[k].t+"</button>").join("")+
+  '<h3>CATEGORÍAS</h3><button class="cat '+(S.cat==="all"?"on":"")+'" data-cat="all">⭐ Todo</button>'+
+  '<button class="cat '+(S.cat==="favs"?"on":"")+'" data-cat="favs">❤️ Favoritos</button>'+
+  S.cats.map(c=>'<button class="cat '+(S.cat===c.id?"on":"")+'" data-cat="'+esc(c.id)+'">'+esc(c.name)+"</button>").join("");
+ $("nav").innerHTML=h;
+ $("nav").querySelectorAll("[data-sec]").forEach(b=>b.onclick=async()=>{
+  if(b.dataset.sec===S.section)return;
+  $("grid").innerHTML="";$("empty").hidden=true;$("count").textContent="Cargando…";
+  try{await loadSection(b.dataset.sec);}
+  catch(e){$("count").textContent="No se pudo cargar esta sección de tu servidor.";renderNav();}});
+ $("nav").querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{S.cat=b.dataset.cat;renderNav();applyFilter();});
+}
+function applyFilter(){
+ const q=norm($("search").value.trim());let items=S.allItems||[];
+ if(S.cat==="favs")items=items.filter(i=>S.favs.has(i.id));
+ else if(S.cat!=="all")items=items.filter(i=>i.catId===S.cat);
+ if(q)items=items.filter(i=>norm(i.name).includes(q));
+ S.filtered=items;S.rendered=0;S.items=[];
+ $("title").textContent=S.cat==="favs"?"❤️ Favoritos":SECTIONS[S.section].t;
+ $("count").textContent=items.length+" resultado"+(items.length===1?"":"s");
+ $("empty").hidden=items.length>0;
+ $("empty").textContent=S.cat==="favs"?"Todavía no tienes favoritos. Toca el corazón de un canal.":
+  "Nada por aquí con ese filtro.";
+ $("grid").innerHTML="";
+ renderMore();
+}
+function renderMore(){
+ const end=Math.min(S.rendered+S.pageSize,S.filtered.length);
+ const chunk=S.filtered.slice(S.rendered,end);
+ if(!chunk.length){$("more").hidden=true;return;}
+ const offset=S.items.length;
+ S.items.push(...chunk);
+ $("grid").insertAdjacentHTML("beforeend",chunk.map((i,n)=>'<div class="chwrap"><button class="ch" data-n="'+(offset+n)+'">'+
+  (i.logo?'<img src="'+esc(i.logo)+'" loading="lazy" decoding="async" alt="" onerror="this.outerHTML=\'<div class=noimg>📺</div>\'">':'<div class="noimg">📺</div>')+
+  '<span class="name">'+esc(i.name)+'</span><span class="grp">'+esc(i.catName)+
+  (i.rating?" · ⭐ "+esc(i.rating):"")+"</span></button>"+
+  '<button class="fav" data-fav="'+(offset+n)+'" aria-label="Favorito">'+(S.favs.has(i.id)?"❤️":"🤍")+"</button></div>").join(""));
+ const cards=$("grid").querySelectorAll(".chwrap");
+ for(let n=offset;n<S.items.length;n++){
+  const card=cards[n];
+  card.querySelector(".ch").onclick=()=>play(S.items[n]);
+  card.querySelector(".fav").onclick=()=>toggleFav(S.items[n]);
+ }
+ S.rendered=end;
+ $("more").hidden=end>=S.filtered.length;
+ $("more").textContent="Mostrar más ("+Math.min(S.pageSize,S.filtered.length-end)+" de "+(S.filtered.length-end)+")";
+}
+$("more").onclick=renderMore;
+function toggleFav(i){
+ if(!i)return;
+ if(S.favs.has(i.id))S.favs.delete(i.id);else S.favs.add(i.id);
+ if(S.favKey)storeSet(S.favKey,[...S.favs]);
+ applyFilter();
+}
+$("search").oninput=applyFilter;
+function showApp(){$("login").style.display="none";$("app").style.display="flex";}
+$("logout").onclick=()=>{
+ stopVideo();S.playSeq++;S.loadSeq++;
+ S.pass="";S.allItems=[];S.items=[];S.cats=[];
+ $("pass").value="";$("search").value="";$("grid").innerHTML="";$("nav").innerHTML="";
+ $("player").classList.remove("open");
+ $("app").style.display="none";$("login").style.display="flex";
+};
+function streamUrl(i){
+ const u=encodeURIComponent(S.user),p=encodeURIComponent(S.pass);
+ if(i.kind==="live")return S.server+"/live/"+u+"/"+p+"/"+encodeURIComponent(i.streamId)+".m3u8";
+ if(i.kind==="vod")return S.server+"/movie/"+u+"/"+p+"/"+encodeURIComponent(i.streamId)+"."+i.ext;
+ return "";
+}
+async function play(i){
+ if(!i)return;
+ if(i.kind==="series")return playSeries(i);
+ const seq=++S.playSeq;
+ openPlayer(i.name,streamUrl(i));
+ if(i.kind==="live")loadEpg(i,seq);
+}
+async function playSeries(i){
+ const seq=++S.playSeq;
+ $("seriesTitle").textContent=i.name;
+ $("seriesSubtitle").textContent="Cargando temporadas y episodios…";
+ $("episodeList").innerHTML="";
+ $("seriesPicker").classList.add("open");
+ $("seriesPicker").setAttribute("aria-hidden","false");
+ $("seasonSelect").innerHTML="";
+ try{
+  const info=await api("get_series_info","&series_id="+encodeURIComponent(i.streamId));
+  if(seq!==S.playSeq)return;
+  const seasons=info&&info.episodes&&typeof info.episodes==="object"?info.episodes:{};
+  const keys=Object.keys(seasons).sort((a,b)=>(Number(a)||0)-(Number(b)||0));
+  const data=keys.map((key,index)=>({key,label:/^\d+$/.test(key)?"Temporada "+key:"Temporada "+(index+1),episodes:asArray(seasons[key]).filter(ep=>ep&&ep.id!=null)})).filter(x=>x.episodes.length);
+  if(!data.length)throw new Error("noeps");
+  S.seriesData=data;S.seriesItem=i;
+  $("seriesSubtitle").textContent=data.reduce((n,x)=>n+x.episodes.length,0)+" episodios disponibles";
+  $("seasonSelect").innerHTML=data.map((x,n)=>'<option value="'+n+'">'+esc(x.label)+" · "+x.episodes.length+" episodios</option>").join("");
+  renderSeriesEpisodes(0);
+ }catch(e){
+  if(seq!==S.playSeq)return;
+  $("seriesSubtitle").textContent="No se pudieron cargar los episodios. Revisa tu servidor e inténtalo de nuevo.";
+  $("episodeList").innerHTML='<div class="empty">Esta serie no entregó temporadas o episodios.</div>';
+ }
+}
+function renderSeriesEpisodes(seasonIndex){
+ const season=S.seriesData&&S.seriesData[seasonIndex];
+ if(!season)return;
+ $("episodeList").innerHTML=season.episodes.map((ep,n)=>{
+  const title=String(ep.title||("Episodio "+(n+1)));
+  const info=[ep.info&&ep.info.duration?String(ep.info.duration):"",ep.info&&ep.info.plot?String(ep.info.plot):""].filter(Boolean).join(" · ");
+  return '<button class="episode" type="button" data-episode="'+n+'"><span class="epnum">'+(n+1)+'</span><span><strong>'+esc(title)+'</strong><small>'+esc(info||season.label)+'</small></span></button>';
+ }).join("");
+ $("episodeList").querySelectorAll("[data-episode]").forEach(button=>button.onclick=()=>{
+  const ep=season.episodes[Number(button.dataset.episode)];
+  if(!ep)return;
+  const ext=String(ep.container_extension||"mp4").replace(/[^a-z0-9]/gi,"")||"mp4";
+  const name=S.seriesItem.name+" · "+season.label+" · "+String(ep.title||"Episodio "+(Number(button.dataset.episode)+1));
+  $("seriesPicker").classList.remove("open");
+  $("seriesPicker").setAttribute("aria-hidden","true");
+  openPlayer(name,S.server+"/series/"+encodeURIComponent(S.user)+"/"+encodeURIComponent(S.pass)+"/"+encodeURIComponent(ep.id)+"."+ext);
+ });
+}
+$("seasonSelect").onchange=()=>renderSeriesEpisodes(Number($("seasonSelect").value));
+$("seriesClose").onclick=()=>{
+ S.playSeq++;
+ $("seriesPicker").classList.remove("open");
+ $("seriesPicker").setAttribute("aria-hidden","true");
+};
+$("seriesPicker").onclick=e=>{if(e.target.id==="seriesPicker")$("seriesClose").click();};
+function b64Text(t){
+ try{return decodeURIComponent(escape(atob(String(t||""))));}catch(e){return String(t||"");}
+}
+async function loadEpg(i,seq){
+ $("epg").textContent="";
+ try{
+  const d=await api("get_short_epg","&stream_id="+encodeURIComponent(i.streamId)+"&limit=2");
+  if(seq!==S.playSeq)return;
+  const list=asArray(d&&d.epg_listings).map(x=>{
+   const ts=Number(x.start_timestamp||0);
+   const hora=ts>0?new Date(ts*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"";
+   return (hora?hora+" · ":"")+b64Text(x.title);}).filter(Boolean);
+  if(list.length)$("epg").textContent="📋 Guía: "+list.join("   →   ");
+ }catch(e){}
+}
+function bridgedUrl(url){
+ if(!S.bridge)return url;
+ if(/\.m3u8(\?|$)/i.test(url))return S.bridge+"/seg?t="+encodeURIComponent(url);
+ return S.bridge+"/stream?t="+encodeURIComponent(url);
+}
+function resetPlayerTracks(){
+ ["qualitySelect","audioSelect","subtitleSelect"].forEach(id=>{const el=$(id);el.hidden=true;el.innerHTML="";});
+ $("qualitySelect").innerHTML='<option value="-1">Calidad: Auto</option>';
+ $("subtitleSelect").innerHTML='<option value="-1">Subtítulos: off</option>';
+}
+function updateHlsTracks(hls){
+ if(S.hls!==hls)return;
+ const quality=$("qualitySelect"),audio=$("audioSelect"),subs=$("subtitleSelect");
+ const currentQuality=quality.value;
+ quality.innerHTML='<option value="-1">Calidad: Auto</option>'+hls.levels.map((level,index)=>{
+  const label=level.height?level.height+"p":(level.bitrate?Math.round(level.bitrate/1000)+" kbps":"Nivel "+(index+1));
+  return '<option value="'+index+'">'+label+'</option>';
+ }).join("");
+ quality.hidden=hls.levels.length<2;
+ if(currentQuality!=="-1"&&Number(currentQuality)>=0&&Number(currentQuality)<hls.levels.length)quality.value=currentQuality;
+ audio.innerHTML=hls.audioTracks.map((track,index)=>'<option value="'+index+'">'+esc(track.name||track.lang||("Audio "+(index+1)))+'</option>').join("");
+ audio.hidden=hls.audioTracks.length<2;
+ if(hls.audioTracks.length)audio.value=String(hls.audioTrack);
+ subs.innerHTML='<option value="-1">Subtítulos: off</option>'+hls.subtitleTracks.map((track,index)=>'<option value="'+index+'">'+esc(track.name||track.lang||("Subtítulo "+(index+1)))+'</option>').join("");
+ subs.hidden=hls.subtitleTracks.length===0;
+ if(hls.subtitleTracks.length)subs.value=String(hls.subtitleTrack);
+}
+$("qualitySelect").onchange=()=>{if(S.hls)S.hls.currentLevel=Number($("qualitySelect").value);};
+$("audioSelect").onchange=()=>{if(S.hls)S.hls.audioTrack=Number($("audioSelect").value);};
+$("subtitleSelect").onchange=()=>{if(S.hls)S.hls.subtitleTrack=Number($("subtitleSelect").value);};
+function openPlayer(title,url){
+ resetPlayerTracks();
+ const esHls=/\.m3u8(\?|$)/i.test(url);
+ url=bridgedUrl(url);
+ $("ptitle").textContent=title;$("perr").style.display="none";$("epg").textContent="";
+ $("player").classList.add("open");
+ const v=$("video");stopVideo();
+ let failed=false;
+ const fail=()=>{
+  if(failed)return;failed=true;
+  const e=$("perr");e.style.display="block";
+  e.textContent=S.bridge
+   ?"No se pudo reproducir por tu puente. Comprueba que siga activo y que tu cuenta tenga conexiones disponibles."
+   :"No se pudo reproducir. Comprueba el enlace, el formato del canal y si tu servidor permite reproducción web (CORS/HTTPS).";
+ };
+ if(esHls&&window.Hls&&Hls.isSupported()){
+  let networkRetries=0,mediaRetries=0;
+  const hls=new Hls({
+   enableWorker:true,
+   lowLatencyMode:false,
+   startLevel:-1,
+   capLevelToPlayerSize:true,
+   maxBufferLength:20,
+   maxMaxBufferLength:40,
+   backBufferLength:30,
+   maxBufferSize:30*1000*1000,
+   manifestLoadingTimeOut:15000,
+   levelLoadingTimeOut:20000,
+   fragLoadingTimeOut:30000,
+   manifestLoadingMaxRetry:2,
+   levelLoadingMaxRetry:3,
+   fragLoadingMaxRetry:4
+  });
+  S.hls=hls;
+  hls.on(Hls.Events.MEDIA_ATTACHED,()=>hls.loadSource(url));
+  hls.on(Hls.Events.MANIFEST_PARSED,()=>{
+   updateHlsTracks(hls);
+   if(S.hls!==hls)return;
+   if(S.hls===hls)v.play().catch(()=>{});
+  });
+  hls.on(Hls.Events.LEVELS_UPDATED,()=>updateHlsTracks(hls));
+  hls.on(Hls.Events.AUDIO_TRACKS_UPDATED,()=>updateHlsTracks(hls));
+  hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,()=>updateHlsTracks(hls));
+  hls.on(Hls.Events.ERROR,(ev,d)=>{
+   if(S.hls!==hls||!d.fatal)return;
+   if(d.type===Hls.ErrorTypes.NETWORK_ERROR&&networkRetries<2){
+    networkRetries++;hls.startLoad();return;
+   }
+   if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&mediaRetries<1){
+    mediaRetries++;hls.recoverMediaError();return;
+   }
+   fail();
+  });
+  hls.attachMedia(v);
+ }else if(v.canPlayType("application/vnd.apple.mpegurl")){
+  v.src=url;v.onerror=fail;
+  v.play().catch(()=>{});
+ }else{
+  v.onerror=fail;v.src=url;
+  v.play().catch(()=>{});
+ }
+}
+function stopVideo(){
+ const v=$("video");
+ if(S.hls){try{S.hls.destroy();}catch(e){}S.hls=null;}
+ v.onerror=null;v.pause();v.removeAttribute("src");v.load();
+}
+$("pclose").onclick=()=>{S.playSeq++;stopVideo();$("player").classList.remove("open");};
+$("pfull").onclick=()=>{
+ const v=$("video");
+ if(v.requestFullscreen)v.requestFullscreen().catch(()=>{});
+ else if(v.webkitEnterFullscreen)v.webkitEnterFullscreen();
+};
+document.addEventListener("keydown",e=>{
+ if(e.key==="Escape"&&$("player").classList.contains("open")&&!document.fullscreenElement)
+  $("pclose").click();
+});
+</script>
+</body>
+</html>
