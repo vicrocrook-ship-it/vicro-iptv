@@ -1841,16 +1841,14 @@ public class MainActivity extends Activity {
             :"episode".equals(it.type)?"🍿 Episodio":"🍿 Serie";
         meta.setText(kind+(it.rating==null||it.rating.isEmpty()?"":"  ⭐"+it.rating));
         ImageLoader.get(this).load(it.icon,img,dp(192),dp(240));
-        // v2.9 UN SOLO camino: en grilla (row=false) la tarjeta NO es clicable,
-        // abre solo GridView.onItemClick. En filas de Inicio (row=true, sin
-        // AdapterView) la tarjeta es el único camino. Corazón = solo favorito.
-        if(row){
-            card.setClickable(true); card.setFocusable(true);
-            card.setOnClickListener(v->openItem(it));
-        } else {
-            card.setClickable(false); card.setFocusable(true);
-            card.setOnClickListener(null);
-        }
+        // Una sola ruta de apertura en todas las tarjetas: el toque en la
+        // tarjeta abre el detalle. El botón de favorito conserva su listener
+        // independiente y no debe iniciar la reproducción.
+        // Esto evita depender exclusivamente de GridView.onItemClick, que
+        // puede no llegar cuando la tarjeta/descendientes reciben el foco.
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v->openItem(it));
     }
     class PosterAdapter extends BaseAdapter {
         final List<Models.Item> items; final boolean row;
