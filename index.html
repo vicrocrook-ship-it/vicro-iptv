@@ -57,7 +57,10 @@ nav h3{font-size:12px;letter-spacing:.14em;color:var(--mut);margin:12px 8px 7px}
 #player{display:none;position:fixed;inset:0;background:#000;z-index:50;flex-direction:column}
 #player.open{display:flex}
 #pbar{display:flex;align-items:center;gap:12px;padding:12px 16px;background:rgba(8,10,16,.95)}
-#pbar b{flex:1;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pbar b{flex:1;min-width:90px;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player-select{max-width:145px;min-width:90px;padding:8px 9px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--txt);font-size:12px}
+.player-select[hidden]{display:none}
+@media(max-width:600px){#pbar{gap:7px;padding:9px;flex-wrap:wrap}#pbar b{flex-basis:calc(100% - 110px);order:2}.player-select{flex:1;max-width:none;min-width:0;order:3}#pfull{order:4}}
 video{flex:1;width:100%;min-height:0;background:#000}
 #epg{padding:11px 16px;background:rgba(8,10,16,.95);color:#cdd6e8;font-size:14px;line-height:1.55}
 #epg:empty{display:none}
@@ -138,7 +141,7 @@ video{flex:1;width:100%;min-height:0;background:#000}
 <div id="seriesPicker" class="series-picker" aria-hidden="true"><div class="series-panel"><div class="series-head"><div><b id="seriesTitle">Serie</b><small id="seriesSubtitle">Selecciona temporada y episodio</small></div><button class="hbtn" id="seriesClose" type="button">Cerrar ✕</button></div><label class="season-label" for="seasonSelect">Temporada</label><select id="seasonSelect"></select><div id="episodeList" class="episode-list"></div></div></div>
 
 <div id="player">
-<div id="pbar"><button class="hbtn" id="pclose" type="button">← Volver</button><b id="ptitle"></b><button class="hbtn" id="pfull" type="button">⛶ Pantalla completa</button></div>
+<div id="pbar"><button class="hbtn" id="pclose" type="button">← Volver</button><b id="ptitle"></b><select id="qualitySelect" class="player-select" aria-label="Calidad" hidden><option value="-1">Auto</option></select><select id="audioSelect" class="player-select" aria-label="Audio" hidden></select><select id="subtitleSelect" class="player-select" aria-label="Subtítulos" hidden><option value="-1">Subtítulos: off</option></select><button class="hbtn" id="pfull" type="button">⛶ Pantalla completa</button></div>
 <video id="video" controls autoplay playsinline></video>
 <div id="perr"></div><div id="epg"></div>
 </div>
@@ -399,7 +402,33 @@ function bridgedUrl(url){
  if(/\.m3u8(\?|$)/i.test(url))return S.bridge+"/seg?t="+encodeURIComponent(url);
  return S.bridge+"/stream?t="+encodeURIComponent(url);
 }
+function resetPlayerTracks(){
+ ["qualitySelect","audioSelect","subtitleSelect"].forEach(id=>{const el=$(id);el.hidden=true;el.innerHTML="";});
+ $("qualitySelect").innerHTML='<option value="-1">Calidad: Auto</option>';
+ $("subtitleSelect").innerHTML='<option value="-1">Subtítulos: off</option>';
+}
+function updateHlsTracks(hls){
+ if(S.hls!==hls)return;
+ const quality=$("qualitySelect"),audio=$("audioSelect"),subs=$("subtitleSelect");
+ const currentQuality=quality.value;
+ quality.innerHTML='<option value="-1">Calidad: Auto</option>'+hls.levels.map((level,index)=>{
+  const label=level.height?level.height+"p":(level.bitrate?Math.round(level.bitrate/1000)+" kbps":"Nivel "+(index+1));
+  return '<option value="'+index+'">'+label+'</option>';
+ }).join("");
+ quality.hidden=hls.levels.length<2;
+ if(currentQuality!=="-1"&&Number(currentQuality)>=0&&Number(currentQuality)<hls.levels.length)quality.value=currentQuality;
+ audio.innerHTML=hls.audioTracks.map((track,index)=>'<option value="'+index+'">'+esc(track.name||track.lang||("Audio "+(index+1)))+'</option>').join("");
+ audio.hidden=hls.audioTracks.length<2;
+ if(hls.audioTracks.length)audio.value=String(hls.audioTrack);
+ subs.innerHTML='<option value="-1">Subtítulos: off</option>'+hls.subtitleTracks.map((track,index)=>'<option value="'+index+'">'+esc(track.name||track.lang||("Subtítulo "+(index+1)))+'</option>').join("");
+ subs.hidden=hls.subtitleTracks.length===0;
+ if(hls.subtitleTracks.length)subs.value=String(hls.subtitleTrack);
+}
+$("qualitySelect").onchange=()=>{if(S.hls)S.hls.currentLevel=Number($("qualitySelect").value);};
+$("audioSelect").onchange=()=>{if(S.hls)S.hls.audioTrack=Number($("audioSelect").value);};
+$("subtitleSelect").onchange=()=>{if(S.hls)S.hls.subtitleTrack=Number($("subtitleSelect").value);};
 function openPlayer(title,url){
+ resetPlayerTracks();
  const esHls=/\.m3u8(\?|$)/i.test(url);
  url=bridgedUrl(url);
  $("ptitle").textContent=title;$("perr").style.display="none";$("epg").textContent="";
@@ -434,8 +463,13 @@ function openPlayer(title,url){
   S.hls=hls;
   hls.on(Hls.Events.MEDIA_ATTACHED,()=>hls.loadSource(url));
   hls.on(Hls.Events.MANIFEST_PARSED,()=>{
+   updateHlsTracks(hls);
+   if(S.hls!==hls)return;
    if(S.hls===hls)v.play().catch(()=>{});
   });
+  hls.on(Hls.Events.LEVELS_UPDATED,()=>updateHlsTracks(hls));
+  hls.on(Hls.Events.AUDIO_TRACKS_UPDATED,()=>updateHlsTracks(hls));
+  hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,()=>updateHlsTracks(hls));
   hls.on(Hls.Events.ERROR,(ev,d)=>{
    if(S.hls!==hls||!d.fatal)return;
    if(d.type===Hls.ErrorTypes.NETWORK_ERROR&&networkRetries<2){
