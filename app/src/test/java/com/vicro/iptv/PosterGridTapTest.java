@@ -64,7 +64,7 @@ public class PosterGridTapTest {
       }
     }
     private void runScenario() {
-        MainActivity a = Robolectric.buildActivity(MainActivity.class).create().get();
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible().get();
         assertNotNull(a.store);
         String[] cats = {"catA", "catB", "catC"};
         for (String cat : cats) {
