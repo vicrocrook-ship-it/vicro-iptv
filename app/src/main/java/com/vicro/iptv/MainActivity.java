@@ -1037,17 +1037,11 @@ public class MainActivity extends Activity {
         chips.setPadding(dp(12),dp(2),dp(12),dp(8));
         hsv.addView(chips); col.addView(hsv);
         ListView rv=new ListView(this); rv.setDivider(null); rv.setCacheColorHint(Color.TRANSPARENT);
-        rv.setItemsCanFocus(true); // corazon alcanzable con D-pad; el toque de fila va SOLO por onItemClick rv.setChoiceMode(ListView.CHOICE_MODE_NONE);
-        rv.setOnItemClickListener((parent,view,pos,id)->{
-            Object it=parent.getItemAtPosition(pos);
-            if(it instanceof Models.Item){
-                Models.Item ch=(Models.Item)it;
-                playUrl(ch,urlFor(ch),true);
-                now.setText("📺 "+ch.name); epg.setText("Cargando guía…");
-                loadEpg(ch,epg);
-                if(rv.getAdapter()!=null) ((BaseAdapter)rv.getAdapter()).notifyDataSetChanged();
-            }
-        });
+        rv.setItemsCanFocus(true); // El botón de favorito conserva su foco; cada fila abre el canal.
+        rv.setChoiceMode(ListView.CHOICE_MODE_NONE);
+        // El clic de reproducción se gestiona en la propia fila (ChannelAdapter),
+        // evitando depender del despacho de eventos de ListView cuando hay hijos focusables.
+        rv.setOnItemClickListener(null);
         col.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
         Runnable refresh=()->{
             List<Models.Item> filtered=filterLive();
@@ -1909,10 +1903,16 @@ public class MainActivity extends Activity {
             fav.setOnClickListener(v->{ boolean n=store.toggleFav(it); fav.setText(n?"❤️":"🤍");
                 toast(n?"❤️ Añadido a favoritos":"Quitado de favoritos"); });
             ImageLoader.get(MainActivity.this).load(it.icon,(ImageView)h[1],dp(112),dp(84));
-            // v2.9 UN SOLO camino: la fila NO es clicable; abre solo
-            // ListView.onItemClick. Corazón = solo favorito.
-            rowL.setClickable(false); rowL.setFocusable(true);
-            rowL.setOnClickListener(null);
+            // Un solo camino de reproducción: toque en la fila. El corazón
+            // sigue siendo un control independiente y no inicia el canal.
+            rowL.setClickable(true);
+            rowL.setFocusable(true);
+            rowL.setOnClickListener(v->{
+                playUrl(it,urlFor(it),true);
+                nowPlaying=it;
+                if(parent instanceof ListView && ((ListView)parent).getAdapter()!=null)
+                    ((BaseAdapter)((ListView)parent).getAdapter()).notifyDataSetChanged();
+            });
             rowL.setLayoutParams(new AbsListView.LayoutParams(-1,-2));
             return rowL;
         }
