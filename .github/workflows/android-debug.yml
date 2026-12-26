@@ -1,7 +1,7 @@
 name: Android Debug APK
 on:
   push:
-    branches: [vicro-native-rebuild, fix/poster-grid-touch-first-tap]
+    branches: [vicro-native-rebuild]
   workflow_dispatch:
 permissions:
   contents: read
