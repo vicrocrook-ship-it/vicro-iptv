@@ -347,21 +347,57 @@ function openPlayer(title,url){
  const esHls=/\.m3u8(\?|$)/i.test(url);
  url=bridgedUrl(url);
  $("ptitle").textContent=title;$("perr").style.display="none";$("epg").textContent="";
- $("player").classList.add("open");const v=$("video");stopVideo();
- const fail=()=>{const e=$("perr");e.style.display="block";
-  e.textContent=S.bridge?"No se pudo reproducir por tu puente. Prueba otro canal; si ninguno abre, revisa que tu cuenta no haya pasado su máximo de conexiones y que el puente siga activo.":"No se pudo reproducir en el navegador. Puede ser el formato del canal, que tu servidor no permita conexión web (CORS) o mezcla http/https. Si tu servidor es http, entra con tu puente propio.";};
+ $("player").classList.add("open");
+ const v=$("video");stopVideo();
+ let failed=false;
+ const fail=()=>{
+  if(failed)return;failed=true;
+  const e=$("perr");e.style.display="block";
+  e.textContent=S.bridge
+   ?"No se pudo reproducir por tu puente. Comprueba que siga activo y que tu cuenta tenga conexiones disponibles."
+   :"No se pudo reproducir. Comprueba el enlace, el formato del canal y si tu servidor permite reproducción web (CORS/HTTPS).";
+ };
  if(esHls&&window.Hls&&Hls.isSupported()){
-  let recoveries=0;
-  S.hls=new Hls({enableWorker:true});
-  S.hls.loadSource(url);S.hls.attachMedia(v);
-  S.hls.on(Hls.Events.ERROR,(ev,d)=>{
-   if(!d.fatal)return;
-   if(d.type===Hls.ErrorTypes.NETWORK_ERROR&&recoveries<2){recoveries++;S.hls.startLoad();return;}
-   if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&recoveries<2){recoveries++;S.hls.recoverMediaError();return;}
+  let networkRetries=0,mediaRetries=0;
+  const hls=new Hls({
+   enableWorker:true,
+   lowLatencyMode:false,
+   startLevel:-1,
+   capLevelToPlayerSize:true,
+   maxBufferLength:20,
+   maxMaxBufferLength:40,
+   backBufferLength:30,
+   maxBufferSize:30*1000*1000,
+   manifestLoadingTimeOut:15000,
+   levelLoadingTimeOut:20000,
+   fragLoadingTimeOut:30000,
+   manifestLoadingMaxRetry:2,
+   levelLoadingMaxRetry:3,
+   fragLoadingMaxRetry:4
+  });
+  S.hls=hls;
+  hls.on(Hls.Events.MEDIA_ATTACHED,()=>hls.loadSource(url));
+  hls.on(Hls.Events.MANIFEST_PARSED,()=>{
+   if(S.hls===hls)v.play().catch(()=>{});
+  });
+  hls.on(Hls.Events.ERROR,(ev,d)=>{
+   if(S.hls!==hls||!d.fatal)return;
+   if(d.type===Hls.ErrorTypes.NETWORK_ERROR&&networkRetries<2){
+    networkRetries++;hls.startLoad();return;
+   }
+   if(d.type===Hls.ErrorTypes.MEDIA_ERROR&&mediaRetries<1){
+    mediaRetries++;hls.recoverMediaError();return;
+   }
    fail();
   });
- }else{v.src=url;v.onerror=fail;}
- v.play().catch(()=>{});
+  hls.attachMedia(v);
+ }else if(v.canPlayType("application/vnd.apple.mpegurl")){
+  v.src=url;v.onerror=fail;
+  v.play().catch(()=>{});
+ }else{
+  v.onerror=fail;v.src=url;
+  v.play().catch(()=>{});
+ }
 }
 function stopVideo(){
  const v=$("video");
