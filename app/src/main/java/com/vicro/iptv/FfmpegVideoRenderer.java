@@ -37,7 +37,7 @@ public class FfmpegVideoRenderer extends DecoderVideoRenderer {
         switch (mime) {
             case MimeTypes.VIDEO_MPEG2: return "mpeg2video";
             case MimeTypes.VIDEO_MP4V: return "mpeg4";
-            case "video/wvc1": return "wmv3";
+            case "video/wvc1": return "vc1";
             case MimeTypes.VIDEO_H265: return "hevc";
             case MimeTypes.VIDEO_H264: return "h264";
             default: return null;
@@ -46,7 +46,7 @@ public class FfmpegVideoRenderer extends DecoderVideoRenderer {
     @Override public int supportsFormat(Format format) {
         if (codecFor(format.sampleMimeType) == null)
             return RendererCapabilities.create(C.FORMAT_UNSUPPORTED_TYPE);
-        if (!NativeVideo.available())
+        if (!NativeVideo.supportsCodec(codecFor(format.sampleMimeType)))
             return RendererCapabilities.create(C.FORMAT_UNSUPPORTED_SUBTYPE);
         return RendererCapabilities.create(C.FORMAT_HANDLED,
             RendererCapabilities.ADAPTIVE_NOT_SEAMLESS,
@@ -153,6 +153,12 @@ public class FfmpegVideoRenderer extends DecoderVideoRenderer {
             }
             return loaded;
         }
+        static boolean supportsCodec(String codec) {
+            if (!available() || codec == null) return false;
+            try { return nativeSupportsCodec(codec); }
+            catch (Throwable ignored) { return false; }
+        }
+        static native boolean nativeSupportsCodec(String codec);
         static native long init(String codec, byte[] extra);
         static native int decode(long ctx, ByteBuffer data, int size, long ptsUs, int[] meta);
         static native boolean copyFrame(long ctx, ByteBuffer y, ByteBuffer u, ByteBuffer v);
