@@ -33,8 +33,12 @@ public class FfmpegVideoRenderer extends DecoderVideoRenderer {
 
     static String codecFor(String mime) {
         if (mime == null) return null;
-        switch (mime) {
-            case MimeTypes.VIDEO_MPEG2: return "mpeg2video";
+        switch (mime.toLowerCase(java.util.Locale.ROOT)) {
+            // Algunos extractores MPEG-TS exponen distintas variantes del MIME MPEG-2.
+            case MimeTypes.VIDEO_MPEG2:
+            case "video/mpeg":
+            case "video/mpeg2video":
+            case "video/mp2v": return "mpeg2video";
             case MimeTypes.VIDEO_MP4V: return "mpeg4";
             case "video/wvc1": return "vc1";
             case MimeTypes.VIDEO_H265: return "hevc";
@@ -117,7 +121,9 @@ public class FfmpegVideoRenderer extends DecoderVideoRenderer {
                 if (data == null || data.remaining() == 0) {
                     output.shouldBeSkipped = true; output.timeUs = input.timeUs; return null;
                 }
-                // Respeta la posición actual: JNI obtiene la dirección base del buffer directo.\n                ByteBuffer packet = data.slice();\n                r = NativeVideo.decode(ctx, packet, packet.remaining(), input.timeUs, meta);
+                // Respeta la posición actual: JNI obtiene la dirección base del buffer directo.
+                ByteBuffer packet = data.slice();
+                r = NativeVideo.decode(ctx, packet, packet.remaining(), input.timeUs, meta);
                 if (r < 0) return new DecoderException("FFmpeg no pudo decodificar el cuadro");
                 if (r == 0) { // necesita más paquetes (reorden B): cuadro saltado, sigue
                     output.shouldBeSkipped = true; output.timeUs = input.timeUs; return null;
