@@ -1244,19 +1244,25 @@ public class MainActivity extends Activity {
     // no se confunda selección con foco (el borde ámbar es el foco real).
     void setupPosterGrid(GridView rv){
         rv.setChoiceMode(GridView.CHOICE_MODE_NONE);
-        // La grilla (no sus hijos) recibe foco D-pad; en tacto no toma foco,
-        // asi el primer toque no se gasta en seleccion/foco del primer item.
-        rv.setFocusable(true);
+        // En móviles táctiles la grilla no puede tomar foco: el primer toque
+        // debe ejecutar onItemClick, nunca quedarse solo en selección.
+        // En TV el foco pertenece a la grilla para navegar con D-pad.
+        boolean tv=isTv();
+        rv.setFocusable(tv);
         rv.setFocusableInTouchMode(false);
         rv.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-        GradientDrawable sel=round(Color.TRANSPARENT,14); sel.setStroke(dp(3),ORANGE2);
-        android.graphics.drawable.StateListDrawable selector=new android.graphics.drawable.StateListDrawable();
-        selector.addState(new int[]{android.R.attr.state_focused},sel);
-        selector.addState(new int[]{android.R.attr.state_selected},sel);
-        selector.addState(new int[]{},new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-        rv.setSelector(selector);
-        // D-pad OK sobre el ítem seleccionado; el toque lo consume la
-        // tarjeta, así que ambas rutas no se duplican.
+        if(tv){
+            GradientDrawable sel=round(Color.TRANSPARENT,14); sel.setStroke(dp(3),ORANGE2);
+            android.graphics.drawable.StateListDrawable selector=new android.graphics.drawable.StateListDrawable();
+            selector.addState(new int[]{android.R.attr.state_focused},sel);
+            selector.addState(new int[]{android.R.attr.state_selected},sel);
+            selector.addState(new int[]{},new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            rv.setSelector(selector);
+        }else{
+            rv.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        }
+        // Única ruta de apertura de las cuadrículas: GridView.onItemClick.
+        // Las tarjetas no son clicables dentro de la grilla; el corazón sí.
         rv.setOnItemClickListener((parent,view,pos,id)->{
             Object it=parent.getItemAtPosition(pos);
             if(it instanceof Models.Item) openItem((Models.Item)it);
@@ -1893,22 +1899,16 @@ public class MainActivity extends Activity {
             :"episode".equals(it.type)?"🍿 Episodio":"🍿 Serie";
         meta.setText(kind+(it.rating==null||it.rating.isEmpty()?"":"  ⭐"+it.rating));
         ImageLoader.get(this).load(it.icon,img,dp(192),dp(240));
-        // Única ruta en Inicio y cuadrícula: la tarjeta abre al primer
-        // toque y con OK de D-pad. focusableInTouchMode=false evita que
-        // el primer toque se gaste en tomar foco. El corazón consume su
-        // propio clic (solo favorito) y es alcanzable con D-pad.
-        // Cuadricula: tarjeta/corazon clicables pero NO focusables. El foco
-        // D-pad vive en GridView (selector visible + OK). Si la tarjeta o el
-        // corazon son focusables, AdapterView deja el primer item seleccionado
-        // y el primer toque solo mueve foco/seleccion sin abrir.
-        // Inicio (row): tarjeta/corazon focusables para D-pad en la fila.
+        // Inicio: abre desde la tarjeta. Cuadrículas: abre SOLO desde
+        // GridView.onItemClick; así un hijo clicable no secuestra el evento.
+        // El corazón mantiene su clic independiente y nunca abre la ficha.
         ((ViewGroup)card).setDescendantFocusability(row?ViewGroup.FOCUS_AFTER_DESCENDANTS:ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         fav.setFocusable(row);
         fav.setFocusableInTouchMode(false);
-        card.setClickable(true);
+        card.setClickable(row);
         card.setFocusable(row);
         card.setFocusableInTouchMode(false);
-        card.setOnClickListener(v->openItem(it));
+        card.setOnClickListener(row ? v->openItem(it) : null);
     }
     class PosterAdapter extends BaseAdapter {
         final List<Models.Item> items; final boolean row;
