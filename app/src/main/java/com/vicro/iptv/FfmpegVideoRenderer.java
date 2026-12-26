@@ -1,5 +1,6 @@
 package com.vicro.iptv;
 import android.os.Handler;
+import android.util.Log;
 import android.view.Surface;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
@@ -25,6 +26,7 @@ import java.nio.ByteBuffer;
  * Automático, sin seleccionar nada. Sin precarga: una sola conexión.
  */
 public class FfmpegVideoRenderer extends DecoderVideoRenderer {
+    private static final String TAG = "VicroFFmpeg";
     public FfmpegVideoRenderer(long allowedJoiningTimeMs, Handler handler,
             VideoRendererEventListener listener) {
         super(allowedJoiningTimeMs, handler, listener, 50);
@@ -47,9 +49,16 @@ public class FfmpegVideoRenderer extends DecoderVideoRenderer {
         }
     }
     @Override public int supportsFormat(Format format) {
-        if (codecFor(format.sampleMimeType) == null)
+        String mime = format.sampleMimeType;
+        String codec = codecFor(mime);
+        Log.i(TAG, "supportsFormat: mime=" + mime + ", codecs=" + format.codecs + ", mapped=" + codec);
+        if (codec == null) {
+            Log.w(TAG, "Formato MIME no contemplado: " + mime);
             return RendererCapabilities.create(C.FORMAT_UNSUPPORTED_TYPE);
-        if (!NativeVideo.supportsCodec(codecFor(format.sampleMimeType)))
+        }
+        boolean nativeSupported = NativeVideo.supportsCodec(codec);
+        Log.i(TAG, "FFmpeg native codec " + codec + " supported=" + nativeSupported);
+        if (!nativeSupported)
             return RendererCapabilities.create(C.FORMAT_UNSUPPORTED_SUBTYPE);
         return RendererCapabilities.create(C.FORMAT_HANDLED,
             RendererCapabilities.ADAPTIVE_NOT_SEAMLESS,
@@ -63,6 +72,7 @@ public class FfmpegVideoRenderer extends DecoderVideoRenderer {
     @Override protected Decoder<DecoderInputBuffer, VideoDecoderOutputBuffer, DecoderException>
             createDecoder(Format format, CryptoConfig cryptoConfig) throws DecoderException {
         String codec = codecFor(format.sampleMimeType);
+        Log.i(TAG, "createDecoder: mime=" + format.sampleMimeType + ", codec=" + codec);
         if (codec == null) throw new DecoderException("Códec no soportado: " + format.sampleMimeType);
         byte[] extra = null;
         if (format.initializationData != null && !format.initializationData.isEmpty()) {
@@ -98,6 +108,7 @@ public class FfmpegVideoRenderer extends DecoderVideoRenderer {
             super(new DecoderInputBuffer[8], new VideoDecoderOutputBuffer[8]);
             setInitialInputBufferSize(1024 * 1024);
             ctx = NativeVideo.init(codec, extra);
+            Log.i(TAG, "FFmpeg init codec=" + codec + ", context=" + ctx);
             if (ctx == 0) throw new DecoderException("FFmpeg no pudo abrir " + codec);
         }
         @Override protected DecoderInputBuffer createInputBuffer() {
@@ -153,14 +164,24 @@ public class FfmpegVideoRenderer extends DecoderVideoRenderer {
                 try {
                     System.loadLibrary("vicro_video"); // FFmpeg propio con decodificador MPEG-1/2 de vídeo
                     loaded = true;
-                } catch (Throwable t) { loaded = false; }
+                    Log.i(TAG, "Biblioteca libvicro_video.so cargada correctamente");
+                } catch (Throwable t) {
+                    loaded = false;
+                    Log.e(TAG, "No se pudo cargar libvicro_video.so", t);
+                }
             }
             return loaded;
         }
         static boolean supportsCodec(String codec) {
             if (!available() || codec == null) return false;
-            try { return nativeSupportsCodec(codec); }
-            catch (Throwable ignored) { return false; }
+            try {
+                boolean supported = nativeSupportsCodec(codec);
+                Log.i(TAG, "nativeSupportsCodec(" + codec + ")=" + supported);
+                return supported;
+            } catch (Throwable error) {
+                Log.e(TAG, "Falló JNI al consultar el códec " + codec, error);
+                return false;
+            }
         }
         static native boolean nativeSupportsCodec(String codec);
         static native long init(String codec, byte[] extra);
