@@ -1841,14 +1841,13 @@ public class MainActivity extends Activity {
             :"episode".equals(it.type)?"🍿 Episodio":"🍿 Serie";
         meta.setText(kind+(it.rating==null||it.rating.isEmpty()?"":"  ⭐"+it.rating));
         ImageLoader.get(this).load(it.icon,img,dp(192),dp(240));
-        // Una sola ruta de apertura en todas las tarjetas: el toque en la
-        // tarjeta abre el detalle. El botón de favorito conserva su listener
-        // independiente y no debe iniciar la reproducción.
-        // Esto evita depender exclusivamente de GridView.onItemClick, que
-        // puede no llegar cuando la tarjeta/descendientes reciben el foco.
-        card.setClickable(true);
-        card.setFocusable(true);
-        card.setOnClickListener(v->openItem(it));
+        // En filas horizontales (inicio) abre la tarjeta directamente.
+        // En cuadrículas, GridView.onItemClick es la única ruta de apertura:
+        // así se evita que el primer elemento se quede solo con el foco.
+        // El botón de favorito mantiene su acción independiente.
+        card.setClickable(row);
+        card.setFocusable(row);
+        card.setOnClickListener(row ? v->openItem(it) : null);
     }
     class PosterAdapter extends BaseAdapter {
         final List<Models.Item> items; final boolean row;
