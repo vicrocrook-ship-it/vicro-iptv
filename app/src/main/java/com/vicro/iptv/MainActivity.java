@@ -1240,14 +1240,17 @@ public class MainActivity extends Activity {
     // Patrón único de toque: la TARJETA abre (igual que la fila de canales,
     // que sí funciona). GridView.onItemClick queda anulado: con un botón
     // hijo clicable dentro del ítem, AdapterView suprime el evento de ítem
-    // y el toque solo selecciona. itemsCanFocus deja que D-pad enfoque la
-    // tarjeta/corazón y OK dispare su clic; selector transparente para que
+    // y el toque solo selecciona. D-pad OK abre por onItemClick; selector transparente para que
     // no se confunda selección con foco (el borde ámbar es el foco real).
     void setupPosterGrid(GridView rv){
         rv.setChoiceMode(GridView.CHOICE_MODE_NONE);
-        rv.setItemsCanFocus(true);
         rv.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-        rv.setOnItemClickListener(null);
+        // D-pad OK sobre el ítem seleccionado; el toque lo consume la
+        // tarjeta, así que ambas rutas no se duplican.
+        rv.setOnItemClickListener((parent,view,pos,id)->{
+            Object it=parent.getItemAtPosition(pos);
+            if(it instanceof Models.Item) openItem((Models.Item)it);
+        });
     }
     // ---------- PELÍCULAS / SERIES ----------
     String gridCatMovie="all", gridCatSeries="all", gridQuery="";
