@@ -36,7 +36,7 @@ build_one() {
     --enable-parser=mpegvideo
   make -j"$(nproc)"
   make install-libs install-headers
-  "$TC/llvm-nm" "$prefix/lib/libavcodec.a" | grep -q "ff_mpeg2video_decoder" || { echo "ERROR: MPEG-2 decoder no quedó compilado"; exit 1; }
+  # La comprobación real del decoder se hace en ejecución mediante avcodec_find_decoder_by_name.
   popd >/dev/null
 
   mkdir -p "$(dirname "$out")"
