@@ -1244,7 +1244,17 @@ public class MainActivity extends Activity {
     // no se confunda selección con foco (el borde ámbar es el foco real).
     void setupPosterGrid(GridView rv){
         rv.setChoiceMode(GridView.CHOICE_MODE_NONE);
-        rv.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        // La grilla (no sus hijos) recibe foco D-pad; en tacto no toma foco,
+        // asi el primer toque no se gasta en seleccion/foco del primer item.
+        rv.setFocusable(true);
+        rv.setFocusableInTouchMode(false);
+        rv.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        GradientDrawable sel=round(Color.TRANSPARENT,14); sel.setStroke(dp(3),ORANGE2);
+        android.graphics.drawable.StateListDrawable selector=new android.graphics.drawable.StateListDrawable();
+        selector.addState(new int[]{android.R.attr.state_focused},sel);
+        selector.addState(new int[]{android.R.attr.state_selected},sel);
+        selector.addState(new int[]{},new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        rv.setSelector(selector);
         // D-pad OK sobre el ítem seleccionado; el toque lo consume la
         // tarjeta, así que ambas rutas no se duplican.
         rv.setOnItemClickListener((parent,view,pos,id)->{
@@ -1849,7 +1859,7 @@ public class MainActivity extends Activity {
     View createPosterCard(boolean row){
         LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(focusBg(PANEL,14)); card.setPadding(dp(6),dp(6),dp(6),dp(8));
-        card.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        card.setDescendantFocusability(row?ViewGroup.FOCUS_AFTER_DESCENDANTS:ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         FrameLayout imgBox=new FrameLayout(this);
         ImageView img=new ImageView(this); img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         img.setClickable(false); img.setFocusable(false);
@@ -1857,7 +1867,7 @@ public class MainActivity extends Activity {
         imgBox.addView(img,new FrameLayout.LayoutParams(-1,-1));
         Button fav=new Button(this); fav.setTextSize(13); fav.setBackground(focusBg(0xAA070B16,20));
         fav.setPadding(dp(4),0,dp(4),0);
-        fav.setFocusable(true); fav.setFocusableInTouchMode(false); fav.setClickable(true); // D-pad sí, tacto no roba foco
+        fav.setFocusable(row); fav.setFocusableInTouchMode(false); fav.setClickable(true);
         fav.setContentDescription("Favorito");
         FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(dp(38),dp(38),Gravity.TOP|Gravity.END);
         fp.setMargins(0,dp(4),dp(4),0); imgBox.addView(fav,fp);
@@ -1887,11 +1897,16 @@ public class MainActivity extends Activity {
         // toque y con OK de D-pad. focusableInTouchMode=false evita que
         // el primer toque se gaste en tomar foco. El corazón consume su
         // propio clic (solo favorito) y es alcanzable con D-pad.
-        ((ViewGroup)card).setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-        fav.setFocusable(true);
+        // Cuadricula: tarjeta/corazon clicables pero NO focusables. El foco
+        // D-pad vive en GridView (selector visible + OK). Si la tarjeta o el
+        // corazon son focusables, AdapterView deja el primer item seleccionado
+        // y el primer toque solo mueve foco/seleccion sin abrir.
+        // Inicio (row): tarjeta/corazon focusables para D-pad en la fila.
+        ((ViewGroup)card).setDescendantFocusability(row?ViewGroup.FOCUS_AFTER_DESCENDANTS:ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        fav.setFocusable(row);
         fav.setFocusableInTouchMode(false);
         card.setClickable(true);
-        card.setFocusable(true);
+        card.setFocusable(row);
         card.setFocusableInTouchMode(false);
         card.setOnClickListener(v->openItem(it));
     }
