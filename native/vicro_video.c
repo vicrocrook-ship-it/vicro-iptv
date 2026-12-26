@@ -151,9 +151,18 @@ Java_com_vicro_iptv_FfmpegVideoRenderer_00024NativeVideo_copyFrame(JNIEnv *env, 
         case AV_PIX_FMT_YUV422P:
         case AV_PIX_FMT_YUVJ422P:
             copy_plane8(dy, w, f->data[0], f->linesize[0], w, h);
+            /* Convert 4:2:2 to 4:2:0 by vertically averaging each chroma pair. */
             for (int y = 0; y < ch; y++) {
-                memcpy(du + y * cw, f->data[1] + (2 * y) * f->linesize[1], cw);
-                memcpy(dv + y * cw, f->data[2] + (2 * y) * f->linesize[2], cw);
+                int y0 = y * 2;
+                int y1 = y0 + 1 < h ? y0 + 1 : y0;
+                const uint8_t *u0 = f->data[1] + y0 * f->linesize[1];
+                const uint8_t *u1 = f->data[1] + y1 * f->linesize[1];
+                const uint8_t *v0 = f->data[2] + y0 * f->linesize[2];
+                const uint8_t *v1 = f->data[2] + y1 * f->linesize[2];
+                for (int x = 0; x < cw; x++) {
+                    du[y * cw + x] = (uint8_t)(((int)u0[x] + u1[x] + 1) >> 1);
+                    dv[y * cw + x] = (uint8_t)(((int)v0[x] + v1[x] + 1) >> 1);
+                }
             }
             break;
         case AV_PIX_FMT_NV12:
