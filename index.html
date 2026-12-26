@@ -282,7 +282,7 @@ function renderMore(){
  const offset=S.items.length;
  S.items.push(...chunk);
  $("grid").insertAdjacentHTML("beforeend",chunk.map((i,n)=>'<div class="chwrap"><button class="ch" data-n="'+(offset+n)+'">'+
-  (i.logo?'<img src="'+esc(i.logo)+'" loading="lazy" decoding="async" alt="" onerror="this.outerHTML=\\'<div class=noimg>📺</div>\\'">':'<div class="noimg">📺</div>')+
+  (i.logo?'<img src="'+esc(i.logo)+'" loading="lazy" decoding="async" alt="" onerror="this.outerHTML=\'<div class=noimg>📺</div>\'">':'<div class="noimg">📺</div>')+
   '<span class="name">'+esc(i.name)+'</span><span class="grp">'+esc(i.catName)+
   (i.rating?" · ⭐ "+esc(i.rating):"")+"</span></button>"+
   '<button class="fav" data-fav="'+(offset+n)+'" aria-label="Favorito">'+(S.favs.has(i.id)?"❤️":"🤍")+"</button></div>").join(""));
