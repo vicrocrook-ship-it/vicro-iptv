@@ -1199,13 +1199,24 @@ public class MainActivity extends Activity {
     /** v2.9 UN SOLO camino de toque en grillas (películas/series/buscador/
         favoritos): GridView.onItemClick y nada más. La tarjeta NO es clicable
         (antes tarjeta+grilla disparaban dos veces: la primera abría la ficha,
-        la segunda la cerraba y parecía que no respondía). El corazón es el
-        único hijo clicable/focusable: su zona marca favorito, el resto abre. */
+        la segunda la cerraba y parecía que no respondía). El corazón es
+        clicable pero NO focusable en cuadrícula: su zona marca favorito,
+        el resto abre. */
     void setupPosterGrid(GridView rv){
         rv.setChoiceMode(GridView.CHOICE_MODE_NONE);
-        // La tarjeta gestiona la apertura; GridView no duplica el evento.
-        // El botón de favorito conserva su listener independiente.
-        rv.setOnItemClickListener(null);
+        // UN SOLO camino en cuadrícula: GridView.onItemClick abre.
+        // Tarjeta y corazón NO son focusables en cuadrícula (ver
+        // bindPosterCard): un descendiente focusable dentro de un
+        // AdapterView se come el primer toque como foco/selección
+        // (primer póster con borde, sin abrir) y suprime onItemClick.
+        // El corazón sigue clicable: su zona marca favorito, el
+        // resto de la tarjeta abre. Con D-pad, GridView mueve la
+        // selección y OK dispara este mismo onItemClick; el
+        // favorito en TV se marca desde la ficha.
+        rv.setOnItemClickListener((parent,view,pos,id)->{
+            Object it=parent.getItemAtPosition(pos);
+            if(it instanceof Models.Item) openItem((Models.Item)it);
+        });
     }
     // ---------- PELÍCULAS / SERIES ----------
     String gridCatMovie="all", gridCatSeries="all", gridQuery="";
@@ -1838,12 +1849,25 @@ public class MainActivity extends Activity {
             :"episode".equals(it.type)?"🍿 Episodio":"🍿 Serie";
         meta.setText(kind+(it.rating==null||it.rating.isEmpty()?"":"  ⭐"+it.rating));
         ImageLoader.get(this).load(it.icon,img,dp(192),dp(240));
-        // Una sola ruta de apertura para filas y cuadrículas: la tarjeta.
-        // El corazón es hijo clicable y conserva su acción independiente.
-        // GridView.onItemClick queda desactivado para evitar dobles eventos.
-        card.setClickable(true);
-        card.setFocusable(true);
-        card.setOnClickListener(v->openItem(it));
+        if(row){
+            // Filas de Inicio: no hay AdapterView, la tarjeta abre
+            // directo y el corazón es alcanzable con D-pad.
+            card.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            fav.setFocusable(true);
+            card.setClickable(true);
+            card.setFocusable(true);
+            card.setOnClickListener(v->openItem(it));
+        }else{
+            // Cuadrícula: abre SOLO GridView.onItemClick. Tarjeta y
+            // corazón sin foco para que ningún descendiente focusable
+            // consuma el primer toque ni suprima el evento de ítem.
+            // El corazón conserva clic propio de favorito.
+            card.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            fav.setFocusable(false);
+            card.setClickable(false);
+            card.setFocusable(false);
+            card.setOnClickListener(null);
+        }
     }
     class PosterAdapter extends BaseAdapter {
         final List<Models.Item> items; final boolean row;
