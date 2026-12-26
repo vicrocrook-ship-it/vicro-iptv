@@ -37,7 +37,7 @@ public class Updater {
     public static class Info {
         public int versionCode=0; public String versionName="", apkUrl="", sha256="", notes="";
         public long size=0;
-        public boolean newerThan(int installedCode){ return installedCode>0 && versionCode>installedCode && apkUrl.startsWith("https://"); }
+        public boolean newerThan(int installedCode){ return installedCode>0 && versionCode>installedCode && apkUrl.startsWith("https://") && size>0 && sha256.matches("[0-9a-f]{64}"); }
         public boolean newerThanCurrent(){ return newerThan(currentCode); }
     }
     public interface Cb { void ok(Info info); void err(String msg); }
@@ -56,6 +56,8 @@ public class Updater {
     }
     public static void check(Context ctx,Cb cb){
         init(ctx);
+        // Las APK de pruebas nunca deben consultar el canal público de producción.
+        if(BuildConfig.DEBUG){ Ui.post(()->cb.err("Canal de pruebas: actualizaciones automáticas desactivadas.")); return; }
         NET.execute(()->{
             try{
                 String body=httpGetText(VERSION_URL);
@@ -80,6 +82,8 @@ public class Updater {
     }
     /** Descarga y verifica. Devuelve el archivo solo si tamaño/hash cuadran. */
     public static File download(Info info,File dest,Progress progress) throws Exception {
+        if(info==null || info.size<=0 || !info.sha256.matches("[0-9a-f]{64}") || !info.apkUrl.startsWith("https://"))
+            throw new IOException("Metadatos de actualización incompletos o inseguros. No se instala.");
         dest.getParentFile().mkdirs();
         File tmp=new File(dest.getParentFile(),dest.getName()+".part");
         URLConnection conn=new URL(info.apkUrl).openConnection();
