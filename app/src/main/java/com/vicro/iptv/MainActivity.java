@@ -1,0 +1,1920 @@
+package com.vicro.iptv;
+import android.app.*;
+import android.content.*;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
+import android.content.res.ColorStateList;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import androidx.media3.common.*;
+import androidx.media3.datasource.*;
+import androidx.media3.exoplayer.*;
+import androidx.media3.exoplayer.source.*;
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
+import org.json.*;
+import java.text.Normalizer;
+import java.util.*;
+
+/** Vicro TV — «Entretenimiento sin límites». Interfaz propia tipo cine, ExoPlayer Media3, horizontal. */
+public class MainActivity extends Activity {
+    static final int BG=0xFF070B16, PANEL=0xFF10182B, PANEL2=0xFF16203A, TXT=0xFFF4F7FF,
+        MUT=0xFF9FB0CC, ORANGE=0xFFFF8A00, ORANGE2=0xFFFFB300, RED=0xFFE5484D, GREEN=0xFF2ECC71;
+    XtreamClient client=new XtreamClient();
+    CatalogCache catalogCache; boolean updateChecked=false; Updater.Info pendingUpdate; boolean pendingInstall=false;
+    Store store; Models.Account account;
+    FrameLayout content; LinearLayout bottomNav; FrameLayout rootFrame;
+    View splashView; // arranque breve sobre el contenido; no bloquea la sesión guardada
+    String tab="home";
+    List<Models.Item> live=new ArrayList<>(), movies=new ArrayList<>(), series=new ArrayList<>();
+    List<Models.Category> liveCats=new ArrayList<>(), movieCats=new ArrayList<>(), seriesCats=new ArrayList<>();
+    // Caché por categoría del proveedor: tocar una categoría ya cargada no vuelve a la red.
+    final Map<String,List<Models.Item>> liveByCat=new HashMap<>(), movieByCat=new HashMap<>(), seriesByCat=new HashMap<>();
+    final Set<String> loadingCats=new HashSet<>();
+    String liveGroup="all", movieGroup="all", seriesGroup="all";
+    int loadGeneration=0; // respuestas viejas no pintan sobre la sesión/pestaña nueva
+    ExoPlayer player; VicroPlayerView playerView;
+    Models.Item nowPlaying; String nowUrl=""; int retryCount=0; boolean triedAlt=false;
+    Models.Item lastChannel; int playToken=0;
+    String lastAudioDiag=""; boolean audioFixTried=false;
+    String lastVideoCodec="", lastAudioCodec="";
+    boolean inShell=false, pinUnlocked=false, fullscreenOpen=false;
+    HandlerLike ticker=new HandlerLike();
+    static class HandlerLike{ android.os.Handler h=new android.os.Handler(android.os.Looper.getMainLooper()); }
+
+    int dp(int v){ return Math.round(v*getResources().getDisplayMetrics().density); }
+    /** Logo profesional aprobado (V dorada con play) en splash/login/cabecera. */
+    ImageView logoImage(){
+        ImageView iv=new ImageView(this);
+        int id=getResources().getIdentifier("logo_vicro","drawable",getPackageName());
+        if(id!=0) iv.setImageResource(id);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setContentDescription("Vicro TV");
+        return iv;
+    }
+    GradientDrawable round(int color,int r){ GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(r)); return d; }
+    /** Fondo con foco VISIBLE para control remoto (TV Box): borde ámbar grueso al enfocar. */
+    android.graphics.drawable.StateListDrawable focusBg(int color,int r){
+        GradientDrawable focused=round(color,r); focused.setStroke(dp(3),ORANGE2);
+        GradientDrawable pressed=round(PANEL2,r); pressed.setStroke(dp(2),ORANGE);
+        android.graphics.drawable.StateListDrawable st=new android.graphics.drawable.StateListDrawable();
+        st.addState(new int[]{android.R.attr.state_focused},focused);
+        st.addState(new int[]{android.R.attr.state_pressed},pressed);
+        st.addState(new int[]{},round(color,r));
+        return st;
+    }
+    GradientDrawable grad(){ GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{ORANGE2,ORANGE}); d.setCornerRadius(dp(14)); return d; }
+    TextView tv(String s,int size,int color,boolean bold){
+        TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
+        if(bold)t.setTypeface(Typeface.DEFAULT_BOLD); return t;
+    }
+    Button btn(String s,boolean primary){
+        Button b=new Button(this); b.setText(s); b.setAllCaps(false); b.setTextSize(15);
+        b.setTextColor(primary?0xFF1A1200:TXT);
+        if(primary){
+            GradientDrawable f=grad(); f.setStroke(dp(3),0xFFFFFFFF);
+            android.graphics.drawable.StateListDrawable st=new android.graphics.drawable.StateListDrawable();
+            st.addState(new int[]{android.R.attr.state_focused},f);
+            st.addState(new int[]{},grad());
+            b.setBackground(st);
+        } else b.setBackground(focusBg(PANEL2,14));
+        b.setPadding(dp(16),dp(10),dp(16),dp(10)); b.setFocusable(true);
+        return b;
+    }
+    EditText input(String hint,boolean password){
+        EditText e=new EditText(this); e.setHint(hint); e.setHintTextColor(MUT); e.setTextColor(TXT);
+        e.setBackground(round(PANEL,14)); e.setPadding(dp(16),dp(14),dp(16),dp(14)); e.setTextSize(16);
+        e.setSingleLine(true);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | (password?InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_TEXT_VARIATION_URI));
+        e.setAutofillHints(password?"password":"username");
+        return e;
+    }
+    void toast(String s){ Toast.makeText(this,s,Toast.LENGTH_SHORT).show(); }
+    static String norm(String s){
+        if(s==null)return "";
+        return Normalizer.normalize(s.toLowerCase(Locale.ROOT),Normalizer.Form.NFD).replaceAll("\\p{M}","");
+    }
+    boolean isTv(){
+        int mode=getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK;
+        return mode==android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
+    }
+    boolean landscape(){ return getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE; }
+
+    @Override protected void onCreate(Bundle b){
+        super.onCreate(b);
+        final Thread.UncaughtExceptionHandler prev=Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((th,t)->{
+            logError("uncaught",t);
+            if(prev!=null)prev.uncaughtException(th,t);
+        });
+        Updater.init(this);
+        store=new Store(this);
+        catalogCache=new CatalogCache(new java.io.File(getFilesDir(),"catalog-cache"));
+        rootFrame=new FrameLayout(this); rootFrame.setBackgroundColor(BG);
+        setContentView(rootFrame);
+        showSplash(); // capa visual breve; debajo sigue el flujo normal sin esperar
+        initPlayer();
+        String srv=store.get("server",""), usr=store.get("user",""), pwd=store.get("pass","");
+        if(!srv.isEmpty() && !usr.isEmpty() && !pwd.isEmpty() && store.getB("rememberPass",false)){
+            client.set(srv,usr,pwd); store.setCurrentAccount(client.server,client.user);
+            catalogCache.setAccount(client.server,client.user);
+            showShell(); showLoading("Entrando a Vicro TV…");
+            // Arranque directo: contenido de caché al instante, login y refresco detrás.
+            catalogCache.loadAsync(snap->{
+                if(snap.hasContent() && inShell){ applySnapshot(snap); selectTab(tab); }
+            });
+            client.login(new XtreamClient.Cb<Models.Account>(){
+                public void ok(Models.Account a){ account=a; loadAll(); }
+                public void err(String m){
+                    if(!live.isEmpty()||!movies.isEmpty()){
+                        toast("Sin conexión: estás viendo tu contenido guardado.");
+                    } else showLogin(m);
+                }
+            });
+        } else showLogin(null);
+    }
+    void initPlayer(){
+        DefaultTrackSelector ts=new DefaultTrackSelector(this);
+        ts.setParameters(ts.buildUponParameters().setMaxVideoSize(3840,2160)
+            .setPreferredAudioLanguage("es").setTunnelingEnabled(false)
+            .setAllowVideoMixedMimeTypeAdaptiveness(true)
+            .setAllowAudioMixedMimeTypeAdaptiveness(true));
+        DataSource.Factory ds=new DefaultHttpDataSource.Factory()
+            .setUserAgent("VicroTV/"+Updater.currentVersionName(this)+" (Android)")
+            .setConnectTimeoutMs(15000).setReadTimeoutMs(30000)
+            .setAllowCrossProtocolRedirects(true);
+        // v2.6 audio real: extensión FFmpeg de Media3 (AAR publicado
+        // org.jellyfin.media3:media3-ffmpeg-decoder 1.5.0+1, decodificadores
+        // mp3[=MP1/MP2/MP3]/aac/ac3/eac3/dca/truehd/vorbis/opus/flac/alac/amr)
+        // con EXTENSION_RENDERER_MODE_PREFER: suena solo, sin seleccionar nada,
+        // también MP2/AC3/E-AC3 que el Motorola no decodifica por hardware.
+        // Decoder fallback: si un decodificador falla, prueba otro.
+        // v2.7 video: el AAR Jellyfin FFmpeg es SOLO audio (su
+        // ExperimentalFfmpegVideoRenderer es un stub: supportsFormat=0,
+        // createDecoder=null; la .so solo exporta JNI de audio). El video va
+        // por MediaCodec del equipo con TODOS los decodificadores: hardware
+        // primero y software del sistema (c2.android HEVC/VP9/AV1/MPEG-2
+        // según equipo) como respaldo automático, sin seleccionar nada.
+        MediaCodecSelector allDecoders=(mime,secure,tunneling)->{
+            List<MediaCodecInfo> infos=new ArrayList<>(
+                MediaCodecSelector.DEFAULT.getDecoderInfos(mime,secure,tunneling));
+            infos.sort((a,b)->Boolean.compare(b.hardwareAccelerated,a.hardwareAccelerated));
+            return infos;
+        };
+        // v2.9: video FFmpeg (MPEG-2 etc.) como ÚLTIMO respaldo tras MediaCodec;
+        // audio/intro/logo/actualización intactos. Hardware primero siempre.
+        DefaultRenderersFactory renderers=new DefaultRenderersFactory(this){
+            @Override protected void buildVideoRenderers(android.content.Context context,
+                    int extensionRendererMode,
+                    androidx.media3.exoplayer.mediacodec.MediaCodecSelector mediaCodecSelector,
+                    boolean enableDecoderFallback, android.os.Handler eventHandler,
+                    androidx.media3.exoplayer.video.VideoRendererEventListener eventListener,
+                    long allowedVideoJoiningTimeMs,
+                    java.util.ArrayList<androidx.media3.exoplayer.Renderer> out){
+                super.buildVideoRenderers(context,extensionRendererMode,mediaCodecSelector,
+                    enableDecoderFallback,eventHandler,eventListener,allowedVideoJoiningTimeMs,out);
+                out.add(new FfmpegVideoRenderer(allowedVideoJoiningTimeMs,eventHandler,eventListener));
+            }
+        }
+            .setEnableDecoderFallback(true)
+            .setMediaCodecSelector(allDecoders)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER);
+        player=new ExoPlayer.Builder(this,renderers).setTrackSelector(ts)
+            .setMediaSourceFactory(new DefaultMediaSourceFactory(ds))
+            .setLoadControl(new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(15000,50000,1500,3000).build())
+            .build();
+        player.setPlayWhenReady(true);
+        player.addListener(new Player.Listener(){
+            @Override public void onPlayerError(PlaybackException e){ onPlayError(e); }
+            @Override public void onTracksChanged(Tracks tracks){ onAudioTracks(tracks); }
+            @Override public void onPlaybackStateChanged(int state){
+                if(state==Player.STATE_READY) retryCount=0;
+                if(state==Player.STATE_ENDED && nowPlaying!=null && !"live".equals(nowPlaying.type))
+                    store.saveHistory(nowPlaying,0,player.getDuration());
+            }
+        });
+        playerView=new VicroPlayerView(this);
+        playerView.setPlayer(player);
+    }
+    /** Si la pista de audio elegida no es compatible (AC3/E-AC3/MP2 en muchos
+        celulares) y hay otra compatible, se cambia sola. Diagnóstico guardado. */
+    void onAudioTracks(Tracks tracks){
+        try{
+            for(Tracks.Group g:tracks.getGroups()){
+                if(g.getType()==C.TRACK_TYPE_VIDEO){
+                    for(int i=0;i<g.length;i++) if(g.isTrackSelected(i)){
+                        Format f=g.getTrackFormat(i);
+                        lastVideoCodec=PlayDiag.videoCodecName(f.sampleMimeType,f.codecs);
+                    }
+                    continue;
+                }
+                if(g.getType()!=C.TRACK_TYPE_AUDIO) continue;
+                boolean[] sup=new boolean[g.length], sel=new boolean[g.length];
+                for(int i=0;i<g.length;i++){
+                    sup[i]=g.isTrackSupported(i); sel[i]=g.isTrackSelected(i);
+                    if(sel[i]){
+                        Format f=g.getTrackFormat(i);
+                        lastAudioCodec=AudioDiag.codecName(f.sampleMimeType,f.codecs);
+                        lastAudioDiag=AudioDiag.diagLine(
+                            lastAudioCodec,sup[i],f.channelCount,f.sampleRate);
+                    }
+                }
+                int pick=AudioDiag.chooseSupportedAudio(sup,sel);
+                if(pick>=0 && !audioFixTried){
+                    audioFixTried=true;
+                    player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                        .setOverrideForType(new TrackSelectionOverride(g.getMediaTrackGroup(),pick)).build());
+                    Format f=g.getTrackFormat(pick);
+                    toast("Audio cambiado a pista compatible ("+AudioDiag.codecName(f.sampleMimeType,f.codecs)+")");
+                }
+                return;
+            }
+            lastAudioDiag="Audio: sin pista de audio en la fuente";
+        }catch(Throwable ignored){}
+    }
+    /** Formato alternativo en vivo: m3u8<->ts; cualquier otra extension (mpd, mp4, sin ext) -> m3u8. */
+    static String altLiveUrl(String url){
+        if(url==null) return "";
+        int q=url.length();
+        for(char sep:new char[]{'?','#'}){ int i=url.indexOf(sep); if(i>=0&&i<q)q=i; }
+        String path=url.substring(0,q), rest=url.substring(q);
+        String low=path.toLowerCase(Locale.ROOT);
+        if(low.endsWith(".m3u8")) return path.substring(0,path.length()-5)+".ts"+rest;
+        if(low.endsWith(".ts")) return path.substring(0,path.length()-3)+".m3u8"+rest;
+        int dot=path.lastIndexOf('.'), slash=path.lastIndexOf('/');
+        if(dot>slash) return path.substring(0,dot)+".m3u8"+rest;
+        return path+".m3u8"+rest;
+    }
+    void onPlayError(PlaybackException e){
+        if(nowPlaying==null) return;
+        // En vivo: alternar de formato una vez (m3u8<->ts, otra ext -> m3u8)
+        if("live".equals(nowPlaying.type) && !triedAlt){
+            triedAlt=true;
+            String alt=altLiveUrl(nowUrl);
+            if(!alt.isEmpty() && !alt.equals(nowUrl)){
+                toast("Reintentando con otro formato…");
+                playUrl(nowPlaying,alt,false);
+                return;
+            }
+        }
+        if(retryCount<3 && PlayDiag.worthRetrying(e.errorCode)){
+            retryCount++;
+            toast("Se cortó la señal, recuperando… ("+retryCount+"/3)");
+            final int token=playToken; final String urlAtError=nowUrl;
+            ticker.h.postDelayed(()->{
+                if(token==playToken && urlAtError.equals(nowUrl) && player!=null){ player.prepare(); player.play(); }
+            },2000L*retryCount);
+        } else {
+            int http=httpCodeOf(e);
+            int kind=PlayDiag.classify(e.errorCode,http,hasInternet());
+            logError("playDiag kind="+kind+" code="+e.errorCode+" http="+http,
+                new Exception(String.valueOf(e.getMessage())));
+            showPlayError(PlayDiag.message(kind,"live".equals(nowPlaying.type),http,
+                lastVideoCodec,lastAudioCodec));
+        }
+    }
+    /** Código HTTP real de la causa (404/403/5xx de la fuente), 0 si no hubo respuesta. */
+    static int httpCodeOf(Throwable t){
+        for(Throwable c=t;c!=null;c=c.getCause())
+            if(c instanceof HttpDataSource.InvalidResponseCodeException)
+                return ((HttpDataSource.InvalidResponseCodeException)c).responseCode;
+        return 0;
+    }
+    /** ¿Hay red con internet en el equipo? Sin esto no se culpa a la fuente. */
+    boolean hasInternet(){
+        try{
+            android.net.ConnectivityManager cm=(android.net.ConnectivityManager)
+                getSystemService(Context.CONNECTIVITY_SERVICE);
+            if(cm==null) return true;
+            android.net.Network n=cm.getActiveNetwork();
+            if(n==null) return false;
+            android.net.NetworkCapabilities caps=cm.getNetworkCapabilities(n);
+            return caps!=null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        }catch(Throwable t){ return true; }
+    }
+    void playUrl(Models.Item it,String url,boolean resetRetry){
+        try{
+            if(it==null||url==null||url.trim().isEmpty()){ showPlayError("Este título no trae dirección de video."); return; }
+            if(it.name==null)it.name="Sin nombre";
+            if(it.type==null)it.type="movie";
+            // RTSP/SmoothStreaming no van incluidos: DefaultMediaSourceFactory los carga por
+            // reflexion (Class.forName sin catch) y un canal asi tumbaba la app. Error con VLC.
+            String low=url.trim().toLowerCase(Locale.ROOT);
+            if(low.startsWith("rtsp://")||low.startsWith("rtsps://")||low.contains(".ism/")||low.contains("/manifest")){
+                try{ player.pause(); }catch(Throwable ignored){}
+                nowPlaying=it; nowUrl=url; playToken++;
+                showPlayError("Este canal usa un formato (RTSP) que Vicro TV no reproduce directo.");
+                return;
+            }
+            if(nowPlaying!=null && !nowPlaying.key().equals(it.key())) saveProgress();
+            nowPlaying=it; nowUrl=url; playToken++;
+            try{ player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().clearOverrides().build()); }catch(Throwable ignored){}
+            if(resetRetry){ retryCount=0; triedAlt=false; audioFixTried=false; lastVideoCodec=""; lastAudioCodec=""; lastAudioDiag=""; }
+            MediaItem.Builder mb=new MediaItem.Builder().setUri(Uri.parse(url))
+                .setMediaMetadata(new MediaMetadata.Builder().setTitle(it.name).build());
+            String mime=mimeFor(url);
+            if(mime!=null) mb.setMimeType(mime);
+            MediaItem mi=mb.build();
+            player.setMediaItem(mi);
+            long resume="live".equals(it.type)?0:store.resumePos(it);
+            player.prepare();
+            if(resume>5000) player.seekTo(resume);
+            player.play();
+            if("live".equals(it.type)) lastChannel=it;
+        }catch(Throwable t){
+            logError("playUrl",t);
+            showPlayError("Algo falló al abrir el reproductor. Prueba de nuevo.");
+        }
+    }
+    /** Mime explicito segun extension (sin token): HLS/TS/DASH se reconocen aunque la URL lleve query. */
+    static String mimeFor(String url){
+        String path=url==null?"":url.toLowerCase(Locale.ROOT);
+        int q=path.length();
+        for(char sep:new char[]{'?','#'}){ int i=path.indexOf(sep); if(i>=0&&i<q)q=i; }
+        path=path.substring(0,q);
+        if(path.endsWith(".m3u8")) return MimeTypes.APPLICATION_M3U8;
+        if(path.endsWith(".ts")) return MimeTypes.VIDEO_MP2T;
+        if(path.endsWith(".mpd")) return MimeTypes.APPLICATION_MPD;
+        if(path.endsWith(".mkv")) return MimeTypes.VIDEO_MATROSKA;
+        if(path.endsWith(".mp4")||path.endsWith(".m4v")) return MimeTypes.VIDEO_MP4;
+        return null;
+    }
+    void logError(String where,Throwable t){
+        try{
+            java.io.File f=new java.io.File(getFilesDir(),"vicro-errores.log");
+            String line=new java.util.Date()+" "+where+" "+t.getClass().getSimpleName()+": "
+                +String.valueOf(t.getMessage())
+                    .replaceAll("(?i)(username|password)=[^&\\s]+","$1=***")
+                    .replaceAll("(?i)/(live|movie|series)/[^/\\s]+/[^/\\s]+/","/$1/***/***/")+"\n";
+            try(java.io.FileWriter w=new java.io.FileWriter(f,true)){ w.write(line); }
+        }catch(Throwable ignored){}
+    }
+    void showPlayError(String msg){
+        try{
+            if(isFinishing())return;
+            LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
+            box.setGravity(Gravity.CENTER); box.setPadding(dp(24),dp(24),dp(24),dp(24));
+            box.setBackgroundColor(0xE6070B16); box.setTag("playError");
+            TextView t=tv("⚠️ "+msg,17,TXT,true); t.setGravity(Gravity.CENTER); box.addView(t);
+            if(lastAudioDiag!=null&&!lastAudioDiag.isEmpty()){
+                TextView d=tv(lastAudioDiag,13,MUT,false); d.setGravity(Gravity.CENTER);
+                d.setPadding(0,dp(10),0,0); box.addView(d);
+            }
+            Button retry=btn("↻ Reintentar",true);
+            retry.setOnClickListener(v->{ removePlayError(); if(nowPlaying!=null)playUrl(nowPlaying,nowUrl,true); });
+            Button vlc=btn("Abrir con VLC",false);
+            vlc.setOnClickListener(v->{ if(nowPlaying!=null)openVlc(nowUrl,nowPlaying.name); });
+            Button back=btn("← Volver",false);
+            back.setOnClickListener(v->{ removePlayError(); try{player.stop();}catch(Throwable ignored){} returnFromOverlay(); });
+            // VLC solo en películas/series: en canales en vivo no cargaba (2ª conexión).
+            Button[] btns=(nowPlaying!=null&&"live".equals(nowPlaying.type))
+                ? new Button[]{retry,back} : new Button[]{retry,vlc,back};
+            for(Button b:btns){
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(260),-2); lp.topMargin=dp(12); box.addView(b,lp);
+            }
+            removePlayError();
+            rootFrame.addView(box,new FrameLayout.LayoutParams(-1,-1));
+        }catch(Throwable t){ toast(msg); }
+    }
+    void removePlayError(){
+        View v=rootFrame.findViewWithTag("playError");
+        if(v!=null)rootFrame.removeView(v);
+    }
+    String urlFor(Models.Item it){
+        if(it==null)return "";
+        String id=it.id==null?"":it.id.trim(), ext=it.ext==null?"":it.ext;
+        if("live".equals(it.type)) return client.liveUrl(id,ext);
+        if("series".equals(it.type)||"episode".equals(it.type)) return client.seriesUrl(id,ext);
+        return client.movieUrl(id,ext);
+    }
+    void saveProgress(){
+        if(nowPlaying!=null && !"live".equals(nowPlaying.type) && player!=null && player.getDuration()>0)
+            store.saveHistory(nowPlaying,player.getCurrentPosition(),player.getDuration());
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        if(pendingInstall && pendingUpdate!=null && canInstall()){ pendingInstall=false; installDownloaded(); }
+    }
+    @Override protected void onPause(){
+        super.onPause(); saveProgress();
+        // Sin PiP ni servicio: al salir de la app se pausa (nada de audio en segundo plano)
+        if(player!=null){ try{ player.pause(); }catch(Throwable ignored){} }
+    }
+    @Override public void onConfigurationChanged(Configuration newConfig){
+        super.onConfigurationChanged(newConfig);
+        // configChanges evita recrear la Activity (el reproductor no se reinicia);
+        // aqui se reacomoda la pantalla actual: columnas, altos de hero/video.
+        if(fullscreenOpen){ hideSystemUi(); return; }
+        // Rotar NO reconstruye la pantalla: reconstruir despegaba el SurfaceView
+        // y el canal volvía a cargar. Solo se reacomoda el alto del video / columnas.
+        if(inShell && content!=null && rootFrame.findViewWithTag("overlay")==null){
+            View vb=content.findViewWithTag("liveVideoBox");
+            if(vb!=null){
+                int vh=landscape()?dp(240):Math.round(getResources().getDisplayMetrics().widthPixels*9f/16f);
+                ViewGroup.LayoutParams lp=vb.getLayoutParams(); lp.height=vh; vb.setLayoutParams(lp);
+            }
+            View gv=content.findViewWithTag("gridView");
+            if(gv instanceof GridView) ((GridView)gv).setNumColumns(landscape()||isTv()?6:3);
+        }
+    }
+    @Override protected void onDestroy(){
+        saveProgress(); playToken++;
+        try{ ticker.h.removeCallbacksAndMessages(null); }catch(Throwable ignored){}
+        if(player!=null)player.release();
+        super.onDestroy();
+    }
+
+    // ---------- ARRANQUE (SPLASH) ----------
+    /** Limpia la raíz sin perder el splash, que se vuelve a poner encima al final. */
+    void clearRoot(){
+        rootFrame.removeAllViews();
+    }
+    void raiseSplash(){
+        if(splashView!=null && splashView.getParent()==null)
+            rootFrame.addView(splashView,new FrameLayout.LayoutParams(-1,-1));
+        else if(splashView!=null)
+            rootFrame.bringChildToFront(splashView);
+    }
+    /**
+     * Pantalla de arranque breve: logotipo + «Entretenimiento sin límites» con
+     * fundido suave al login (o a la sesión guardada, que ya está cargando
+     * debajo: el splash es solo una capa visual y nunca bloquea la red).
+     * Un toque la salta al instante.
+     */
+    void showSplash(){
+        // Intro propia tipo MagisTV (animación nativa liviana, sin video ni
+        // assets ajenos, sin audio): logo nuevo entra con zoom+brillo,
+        // nombre/eslogan suben, barra de carga; 2,4 s o toque para saltar.
+        // Es solo capa visual: login/caché/catálogo cargan detrás en onCreate.
+        FrameLayout splash=new FrameLayout(this);
+        splash.setBackground(new Brand.CinemaDrawable());
+        splash.setClickable(true);
+        splash.setContentDescription("Vicro TV. Entretenimiento sin límites");
+        LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(Gravity.CENTER); col.setPadding(dp(32),dp(32),dp(32),dp(32));
+        ImageView logo=logoImage();
+        int logoSize=dp(landscape()?140:184);
+        LinearLayout.LayoutParams logoLp=new LinearLayout.LayoutParams(logoSize,logoSize);
+        logoLp.gravity=Gravity.CENTER_HORIZONTAL;
+        col.addView(logo,logoLp);
+        TextView name=tv("Vicro TV",46,TXT,true); name.setGravity(Gravity.CENTER);
+        name.setPadding(0,dp(24),0,0); col.addView(name);
+        TextView slogan=tv("Entretenimiento sin límites",16,ORANGE2,true);
+        slogan.setGravity(Gravity.CENTER); slogan.setLetterSpacing(0.08f);
+        slogan.setPadding(0,dp(6),0,0); col.addView(slogan);
+        View line=new View(this); line.setBackground(grad());
+        LinearLayout.LayoutParams lineLp=new LinearLayout.LayoutParams(dp(72),dp(3));
+        lineLp.gravity=Gravity.CENTER_HORIZONTAL; lineLp.topMargin=dp(22);
+        col.addView(line,lineLp);
+        ProgressBar loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        loading.setIndeterminate(true);
+        loading.setIndeterminateTintList(ColorStateList.valueOf(ORANGE2));
+        LinearLayout.LayoutParams loadLp=new LinearLayout.LayoutParams(dp(150),dp(4));
+        loadLp.gravity=Gravity.CENTER_HORIZONTAL; loadLp.topMargin=dp(26);
+        col.addView(loading,loadLp);
+        TextView skip=tv("Toca para entrar",12,MUT,false); skip.setGravity(Gravity.CENTER);
+        skip.setPadding(0,dp(14),0,0); col.addView(skip);
+        splash.addView(col,new FrameLayout.LayoutParams(-1,-1));
+        TextView ver=tv("Vicro TV "+Updater.currentVersionName(this),12,MUT,false); ver.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams verLp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
+        verLp.bottomMargin=dp(28); splash.addView(ver,verLp);
+        splash.setOnClickListener(v->dismissSplash());
+        splashView=splash;
+        rootFrame.addView(splash,new FrameLayout.LayoutParams(-1,-1));
+        // Coreografía: logo zoom desde lejos con leve rebote, textos suben
+        // escalonados, línea se expande. Todo ViewPropertyAnimator (GPU).
+        android.view.animation.Interpolator dec=new android.view.animation.DecelerateInterpolator();
+        logo.setAlpha(0f); logo.setScaleX(0.55f); logo.setScaleY(0.55f);
+        logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(950)
+            .setInterpolator(new android.view.animation.OvershootInterpolator(1.4f)).start();
+        // Respiro/brillo suave tras entrar (sin audio, sin bloquear).
+        logo.animate().scaleX(1.04f).scaleY(1.04f).setStartDelay(1000).setDuration(650)
+            .setInterpolator(dec).withEndAction(()->
+                logo.animate().scaleX(1f).scaleY(1f).setDuration(550).setInterpolator(dec).start()).start();
+        for(View v:new View[]{name,slogan,line,loading,skip}){
+            v.setAlpha(0f); v.setTranslationY(dp(26));
+        }
+        name.animate().alpha(1f).translationY(0).setStartDelay(420).setDuration(600).setInterpolator(dec).start();
+        slogan.animate().alpha(1f).translationY(0).setStartDelay(620).setDuration(600).setInterpolator(dec).start();
+        line.setScaleX(0f);
+        line.animate().alpha(1f).translationY(0).scaleX(1f).setStartDelay(820).setDuration(550).setInterpolator(dec).start();
+        loading.animate().alpha(1f).translationY(0).setStartDelay(980).setDuration(500).setInterpolator(dec).start();
+        skip.animate().alpha(0.85f).translationY(0).setStartDelay(1250).setDuration(500).setInterpolator(dec).start();
+        ticker.h.postDelayed(this::dismissSplash,2400);
+    }
+    void dismissSplash(){
+        if(splashView==null) return;
+        final View splash=splashView;
+        splashView=null;
+        ticker.h.removeCallbacks(this::dismissSplash);
+        if(isFinishing()||isDestroyed()){
+            if(splash.getParent()!=null) rootFrame.removeView(splash);
+            return;
+        }
+        splash.animate().alpha(0f).setDuration(350)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator())
+            .withEndAction(()->{ if(splash.getParent()!=null) rootFrame.removeView(splash); })
+            .start();
+    }
+
+    // ---------- LOGIN ----------
+    GradientDrawable panelStroke(int fill,int stroke,int radiusDp){
+        GradientDrawable d=new GradientDrawable();
+        d.setColor(fill); d.setCornerRadius(dp(radiusDp));
+        d.setStroke(Math.max(1,dp(1)),stroke);
+        return d;
+    }
+    EditText loginInput(String hint,boolean password){
+        EditText e=input(hint,password);
+        e.setBackground(panelStroke(0xFF0D1526,0xFF26365C,16));
+        e.setPadding(dp(18),0,dp(18),0);
+        e.setOnFocusChangeListener((v,hasFocus)->
+            e.setBackground(panelStroke(0xFF0D1526,hasFocus?ORANGE2:0xFF26365C,16)));
+        return e;
+    }
+    void styleCheck(CheckBox c){
+        c.setTextColor(TXT); c.setTextSize(14);
+        c.setButtonTintList(ColorStateList.valueOf(ORANGE));
+    }
+    void showLogin(String error){
+        inShell=false; fullscreenOpen=false; showSystemUi();
+        clearRoot();
+        FrameLayout page=new FrameLayout(this);
+        page.setBackground(new Brand.CinemaDrawable());
+        ScrollView sv=new ScrollView(this); sv.setFillViewport(true);
+        LinearLayout outer=new LinearLayout(this); outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setGravity(Gravity.CENTER);
+        outer.setPadding(dp(20),dp(16),dp(20),dp(16));
+        sv.addView(outer,new ScrollView.LayoutParams(-1,-1));
+        page.addView(sv,new FrameLayout.LayoutParams(-1,-1));
+
+        // Tarjeta central tipo cine: panel oscuro translúcido, borde ámbar fino.
+        LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setPadding(dp(28),dp(20),dp(28),dp(18));
+        GradientDrawable cardBg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xF216203A,0xF20A0F1E});
+        cardBg.setCornerRadius(dp(28));
+        cardBg.setStroke(Math.max(1,dp(1)),0x2EFFB300);
+        card.setBackground(cardBg);
+        card.setElevation(dp(12));
+        int w=Math.min(dp(520),getResources().getDisplayMetrics().widthPixels-dp(40));
+        LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(w,LinearLayout.LayoutParams.WRAP_CONTENT);
+        cardLp.gravity=Gravity.CENTER_HORIZONTAL;
+        outer.addView(card,cardLp);
+
+        ImageView logo=logoImage();
+        int logoSize=dp(landscape()?76:92);
+        LinearLayout.LayoutParams logoLp=new LinearLayout.LayoutParams(logoSize,logoSize);
+        logoLp.gravity=Gravity.CENTER_HORIZONTAL;
+        card.addView(logo,logoLp);
+        TextView name=tv("Vicro TV",34,TXT,true); name.setGravity(Gravity.CENTER);
+        name.setLetterSpacing(0.01f); name.setPadding(0,dp(10),0,0); card.addView(name);
+        TextView slogan=tv("Entretenimiento sin límites",15,ORANGE2,true);
+        slogan.setGravity(Gravity.CENTER); slogan.setLetterSpacing(0.05f);
+        slogan.setPadding(0,dp(4),0,0); card.addView(slogan);
+        View line=new View(this); line.setBackground(grad());
+        LinearLayout.LayoutParams lineLp=new LinearLayout.LayoutParams(dp(56),dp(3));
+        lineLp.gravity=Gravity.CENTER_HORIZONTAL; lineLp.topMargin=dp(10);
+        card.addView(line,lineLp);
+        TextView sub=tv("Tus credenciales van directo a tu servidor, sin terceros.",14,MUT,false);
+        sub.setGravity(Gravity.CENTER); sub.setLineSpacing(0,1.15f);
+        sub.setPadding(dp(4),dp(10),dp(4),dp(14)); card.addView(sub);
+
+        EditText srv=loginInput("Servidor  ej: http://tu-servidor:80",false);
+        EditText usr=loginInput("Usuario",false);
+        LinearLayout passRow=new LinearLayout(this); passRow.setOrientation(LinearLayout.HORIZONTAL);
+        EditText pwd=loginInput("Contraseña",true);
+        Button eye=btn("👁️",false);
+        eye.setBackground(panelStroke(0xFF0D1526,0xFF26365C,16));
+        eye.setPadding(0,0,0,0); eye.setTextSize(18); eye.setMinWidth(0);
+        eye.setContentDescription("Mostrar u ocultar la contraseña");
+        eye.setOnClickListener(v->{
+            boolean hidden=(pwd.getInputType() & InputType.TYPE_TEXT_VARIATION_PASSWORD)!=0;
+            pwd.setInputType(InputType.TYPE_CLASS_TEXT | (hidden?InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD:InputType.TYPE_TEXT_VARIATION_PASSWORD));
+            pwd.setSelection(pwd.getText().length());
+        });
+        passRow.addView(pwd,new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.MATCH_PARENT,1));
+        LinearLayout.LayoutParams eyeLp=new LinearLayout.LayoutParams(dp(56),LinearLayout.LayoutParams.MATCH_PARENT);
+        eyeLp.leftMargin=dp(8);
+        passRow.addView(eye,eyeLp);
+        srv.setText(store.get("server","")); usr.setText(store.get("user",""));
+        if(store.getB("rememberPass",false)) pwd.setText(store.get("pass",""));
+        CheckBox remUser=new CheckBox(this); remUser.setText("Recordar servidor y usuario");
+        styleCheck(remUser);
+        remUser.setChecked(store.getB("rememberUser",true));
+        CheckBox remPass=new CheckBox(this); remPass.setText("Recordar también la contraseña (solo en este aparato)");
+        styleCheck(remPass);
+        remPass.setChecked(store.getB("rememberPass",false));
+        TextView err=tv(error==null?"":error,14,RED,false);
+        err.setGravity(Gravity.CENTER); err.setPadding(0,dp(10),0,0);
+        err.setVisibility(error==null||error.isEmpty()?View.GONE:View.VISIBLE);
+        Button enter=btn("▶  Entrar",true); enter.setTextSize(18);
+        enter.setTypeface(Typeface.DEFAULT_BOLD); enter.setLetterSpacing(0.02f);
+        GradientDrawable enterBg=grad(); enterBg.setCornerRadius(dp(16));
+        GradientDrawable enterPressed=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{ORANGE,Brand.EMBER});
+        enterPressed.setCornerRadius(dp(16));
+        android.graphics.drawable.StateListDrawable enterStates=
+            new android.graphics.drawable.StateListDrawable();
+        enterStates.addState(new int[]{android.R.attr.state_pressed},enterPressed);
+        enterStates.addState(new int[]{},enterBg);
+        enter.setBackground(enterStates);
+        enter.setElevation(dp(6));
+        enter.setOnClickListener(v->{
+            String s=srv.getText().toString().trim(), u=usr.getText().toString().trim(), p=pwd.getText().toString().trim();
+            if(s.isEmpty()||u.isEmpty()||p.isEmpty()){ err.setText("Completa servidor, usuario y contraseña."); err.setVisibility(View.VISIBLE); return; }
+            enter.setEnabled(false); enter.setText("Conectando…"); err.setText(""); err.setVisibility(View.GONE);
+            client.set(s,u,p);
+            client.login(new XtreamClient.Cb<Models.Account>(){
+                public void ok(Models.Account a){
+                    account=a;
+                    store.setCurrentAccount(client.server,client.user);
+                    if(remUser.isChecked()||remPass.isChecked()){ store.put("server",client.server); store.put("user",client.user); }
+                    else { store.remove("server"); store.remove("user"); }
+                    store.putB("rememberUser",remUser.isChecked());
+                    store.putB("rememberPass",remPass.isChecked());
+                    if(remPass.isChecked()) store.put("pass",client.pass); else store.remove("pass");
+                    catalogCache.setAccount(client.server,client.user);
+                    showShell();
+                    catalogCache.loadAsync(snap->{
+                        if(snap.hasContent() && inShell){ applySnapshot(snap); selectTab(tab); }
+                        loadAll(); // refresco detrás: lo nuevo aparece solo
+                    });
+                }
+                public void err(String m){ enter.setEnabled(true); enter.setText("▶  Entrar"); err.setText(m); err.setVisibility(View.VISIBLE); }
+            });
+        });
+        View[] fields={srv,usr,passRow};
+        for(int i=0;i<fields.length;i++){
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,dp(52));
+            if(i>0)p.topMargin=dp(10);
+            card.addView(fields[i],p);
+        }
+        LinearLayout.LayoutParams remLp=new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT);
+        remLp.topMargin=dp(8); card.addView(remUser,remLp);
+        LinearLayout.LayoutParams rem2Lp=new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT);
+        card.addView(remPass,rem2Lp);
+        LinearLayout.LayoutParams enterLp=new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,dp(54));
+        enterLp.topMargin=dp(12); card.addView(enter,enterLp);
+        card.addView(err,new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView footer=tv("Vicro TV "+Updater.currentVersionName(this),12,MUT,false); footer.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams footerLp=new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT);
+        footerLp.topMargin=dp(14); outer.addView(footer,footerLp);
+
+        rootFrame.addView(page,new FrameLayout.LayoutParams(-1,-1));
+        raiseSplash();
+        // Entrada suave de la tarjeta (espera a que el splash empiece a salir).
+        card.setAlpha(0f); card.setTranslationY(dp(18));
+        card.animate().alpha(1f).translationY(0f)
+            .setStartDelay(splashView!=null?650:0).setDuration(480)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
+
+    // ---------- SHELL ----------
+    void showShell(){
+        inShell=true; showSystemUi();
+        clearRoot();
+        LinearLayout shell=new LinearLayout(this); shell.setOrientation(LinearLayout.VERTICAL);
+        content=new FrameLayout(this);
+        shell.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+        bottomNav=new LinearLayout(this); bottomNav.setOrientation(LinearLayout.HORIZONTAL);
+        bottomNav.setBackgroundColor(0xFF0A0F1E); bottomNav.setPadding(dp(4),dp(6),dp(4),dp(6));
+        String[][] tabs={{"home","🏠\nInicio"},{"live","📺\nTV en vivo"},{"movie","🎬\nPelículas"},{"series","🍿\nSeries"},{"profile","👤\nPerfil"}};
+        for(String[] t:tabs){
+            Button b=new Button(this); b.setText(t[1]); b.setAllCaps(false); b.setTextSize(12);
+            b.setTag(t[0]); b.setBackgroundColor(Color.TRANSPARENT); b.setFocusable(true);
+            b.setOnClickListener(v->selectTab(t[0]));
+            bottomNav.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        shell.addView(bottomNav);
+        rootFrame.addView(shell);
+        raiseSplash();
+        paintNav();
+        if(!updateChecked){ updateChecked=true; checkUpdate(false); }
+    }
+    void paintNav(){
+        if(bottomNav==null)return;
+        for(int i=0;i<bottomNav.getChildCount();i++){
+            Button b=(Button)bottomNav.getChildAt(i);
+            boolean sel=tab.equals(b.getTag());
+            b.setTextColor(sel?ORANGE2:MUT);
+            b.setBackground(focusBg(sel?PANEL2:Color.TRANSPARENT,12)); // foco D-pad visible
+        }
+    }
+    void selectTab(String t){
+        // El PIN parental protege el Perfil (cuenta, ajustes, salir): se pide al entrar
+        if("profile".equals(t) && store.hasPin() && !pinUnlocked){ pinPrompt(()->selectTab("profile")); return; }
+        // Sin audio fantasma: salir de TV en vivo pausa el canal (queda como último canal).
+        if(!"live".equals(t) && nowPlaying!=null && "live".equals(nowPlaying.type) && player!=null){
+            try{ player.pause(); }catch(Throwable ignored){}
+        }
+        if(!t.equals(tab)) gridQuery="";
+        tab=t; paintNav();
+        if(t.equals("home")) showHome();
+        else if(t.equals("live")) showLive();
+        else if(t.equals("movie")) showGrid("movie");
+        else if(t.equals("series")) showGrid("series");
+        else showProfile();
+    }
+    void showLoading(String msg){
+        if(content==null)return;
+        content.removeAllViews();
+        LinearLayout c=new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER);
+        ProgressBar pb=new ProgressBar(this); c.addView(pb);
+        TextView t=tv(msg,16,MUT,false); t.setPadding(0,dp(14),0,0); c.addView(t);
+        content.addView(c);
+    }
+    // ---------- CATEGORÍAS / PAÍSES / TEMAS ----------
+    // Grupos detectados desde los nombres REALES de categoría del proveedor.
+    // Si el proveedor no trae esa categoría, el grupo simplemente no aparece.
+    static final String[][] GROUPS={
+        {"ecuador","🇪🇨 Ecuador","ecuador|ec|ecu"},
+        {"mexico","🇲🇽 México","mexico|mex|mx"},
+        {"colombia","🇨🇴 Colombia","colombia|col|co"},
+        {"peru","🇵🇪 Perú","peru|pe"},
+        {"argentina","🇦🇷 Argentina","argentina|arg|ar"},
+        {"chile","🇨🇱 Chile","chile|cl"},
+        {"venezuela","🇻🇪 Venezuela","venezuela|ven|ve"},
+        {"bolivia","🇧🇴 Bolivia","bolivia|bo"},
+        {"espana","🇪🇸 España","espana|es"},
+        {"usa","🇺🇸 USA","usa|eeuu|estados unidos|united states|us"},
+        {"deportes","⚽ Deportes","deporte|sport|futbol|football"},
+        {"cine","🎬 Cine","cine|movie|pelicula|film"},
+        {"noticias","📰 Noticias","noticia|news"},
+        {"ninos","🧒 Niños","nino|kids|infantil|cartoon"},
+        {"musica","🎵 Música","musica|music"},
+        {"series","🍿 Series","serie"},
+        {"documentales","🌍 Documentales","documental|discovery|nat geo|national geographic"},
+        {"religion","🕊️ Religión","relig|crist|catolic|iglesia"},
+    };
+    static boolean catInGroup(String catName,String groupId){
+        String n=" "+norm(catName).replaceAll("[^a-z0-9]+"," ")+" ";
+        // Guardia: categorías adultas nunca entran a grupos (sobre todo Niños).
+        if(n.contains(" xxx ")||n.contains(" adult")||n.contains(" 18 ")) return false;
+        for(String[] g:GROUPS) if(g[0].equals(groupId)){
+            for(String kw:g[2].split("\\|")){
+                // Códigos cortos (ec, mx, pe) solo como token aislado: "EC | DEPORTES".
+                if(kw.length()<=3){ if(n.contains(" "+kw+" ")) return true; }
+                else if(n.contains(" "+kw)) return true;
+            }
+            return false;
+        }
+        return false;
+    }
+    static List<String[]> groupsPresent(List<Models.Category> cats){
+        List<String[]> out=new ArrayList<>();
+        for(String[] g:GROUPS){
+            for(Models.Category c:cats) if(catInGroup(c.name,g[0])){ out.add(g); break; }
+        }
+        return out;
+    }
+    static Set<String> groupCatIds(List<Models.Category> cats,String groupId){
+        Set<String> out=new HashSet<>();
+        if(groupId==null||groupId.equals("all")) return out;
+        for(Models.Category c:cats) if(catInGroup(c.name,groupId)) out.add(c.id);
+        return out;
+    }
+    Map<String,List<Models.Item>> cacheFor(String kind){
+        return kind.equals("movie")?movieByCat:kind.equals("series")?seriesByCat:liveByCat;
+    }
+    List<Models.Item> listFor(String kind){ return kind.equals("movie")?movies:kind.equals("series")?series:live; }
+    void indexByCat(String kind,List<Models.Item> items){
+        Map<String,List<Models.Item>> cache=cacheFor(kind);
+        cache.clear();
+        for(Models.Item it:items){
+            List<Models.Item> l=cache.get(it.categoryId);
+            if(l==null){ l=new ArrayList<>(); cache.put(it.categoryId,l); }
+            l.add(it);
+        }
+    }
+    void mergeItems(String kind,List<Models.Item> items){
+        List<Models.Item> main=listFor(kind);
+        Set<String> seen=new HashSet<>();
+        for(Models.Item it:main) seen.add(it.key());
+        for(Models.Item it:items) if(seen.add(it.key())) main.add(it);
+    }
+    /** Carga una categoría sola (más liviano que todo el catálogo) y la cachea. */
+    void ensureCategory(String kind,String catId,Runnable after){
+        if(catId==null||catId.equals("all")){ after.run(); return; }
+        if(cacheFor(kind).containsKey(catId)){ after.run(); return; }
+        String key=kind+":"+catId;
+        if(!loadingCats.add(key)){ after.run(); return; }
+        final int gen=loadGeneration;
+        // 1) Caché de disco de esa categoría: pinta al instante.
+        catalogCache.loadCategoryAsync(kind,catId,cached->{
+            if(gen!=loadGeneration){ loadingCats.remove(key); return; }
+            if(cached!=null&&!cached.isEmpty()&&!cacheFor(kind).containsKey(catId)){
+                cacheFor(kind).put(catId,cached); mergeItems(kind,cached); after.run();
+            }
+            // 2) Red detrás: solo esa categoría (category_id), nunca todo el catálogo.
+            client.streams(kind,catId,new XtreamClient.Cb<List<Models.Item>>(){
+                public void ok(List<Models.Item> v){
+                    loadingCats.remove(key);
+                    if(gen!=loadGeneration) return;
+                    cacheFor(kind).put(catId,v); mergeItems(kind,v);
+                    catalogCache.saveCategoryItems(kind,catId,v); after.run();
+                }
+                public void err(String m){
+                    loadingCats.remove(key);
+                    if(gen==loadGeneration && !cacheFor(kind).containsKey(catId)){ toast(m); after.run(); }
+                }
+            });
+        });
+    }
+    String firstCategoryId(List<Models.Category> cats){
+        for(Models.Category c:cats){
+            String n=norm(c.name);
+            if(n.contains("adult")||n.contains("xxx")||n.contains("+18")) continue;
+            return c.id;
+        }
+        return cats.isEmpty()?"all":cats.get(0).id;
+    }
+    void applySnapshot(CatalogCache.Snapshot snap){
+        if(!snap.liveCats.isEmpty())liveCats=snap.liveCats;
+        if(!snap.movieCats.isEmpty())movieCats=snap.movieCats;
+        if(!snap.seriesCats.isEmpty())seriesCats=snap.seriesCats;
+        if(!snap.live.isEmpty()){ live=snap.live; indexByCat("live",live); }
+        if(!snap.movies.isEmpty()){ movies=snap.movies; indexByCat("movie",movies); }
+        if(!snap.series.isEmpty()){ series=snap.series; indexByCat("series",series); }
+    }
+    void loadAll(){ refreshCatalog(false); }
+    void refreshCatalog(boolean manual){
+        final int gen=++loadGeneration;
+        if(live.isEmpty()&&movies.isEmpty()) showLoading("Cargando tu Vicro TV…");
+        else if(manual) toast("Actualizando contenido…");
+        // Categorías primero (livianas): los chips de países/temas salen de aquí.
+        client.categories("live",new XtreamClient.Cb<List<Models.Category>>(){
+            public void ok(List<Models.Category> v){ if(gen==loadGeneration){liveCats=v; catalogCache.saveCats("live",v);} }
+            public void err(String m){}
+        });
+        client.categories("movie",new XtreamClient.Cb<List<Models.Category>>(){
+            public void ok(List<Models.Category> v){ if(gen==loadGeneration){movieCats=v; catalogCache.saveCats("movie",v);} }
+            public void err(String m){}
+        });
+        client.categories("series",new XtreamClient.Cb<List<Models.Category>>(){
+            public void ok(List<Models.Category> v){ if(gen==loadGeneration){seriesCats=v; catalogCache.saveCats("series",v);} }
+            public void err(String m){}
+        });
+        // Progresivo: en vivo primero y a la pantalla; películas/series detrás,
+        // sin bloquear la interfaz ni esperar a que baje todo el catálogo.
+        client.streams("live","all",new XtreamClient.Cb<List<Models.Item>>(){
+            public void ok(List<Models.Item> v){
+                if(gen!=loadGeneration)return;
+                live=v; indexByCat("live",v); catalogCache.saveItems("live",v);
+                if(rootFrame.findViewWithTag("overlay")==null) selectTab(tab);
+                loadVod(gen,manual);
+            }
+            public void err(String m){
+                if(gen!=loadGeneration)return;
+                toast(m); selectTab("home"); loadVod(gen,manual);
+            }
+        });
+    }
+    /** v2.5: NUNCA pedir las 21 mil películas de golpe. Solo una categoría
+        destacada para Inicio; el resto se carga al tocar su categoría. */
+    void loadVod(final int gen,final boolean manual){
+        if(manual) toast("Contenido actualizado ✅");
+        Runnable featured=()->{
+            if(gen!=loadGeneration) return;
+            if(movies.isEmpty()&&!movieCats.isEmpty())
+                ensureCategory("movie",firstCategoryId(movieCats),()->{
+                    if(gen==loadGeneration&&rootFrame.findViewWithTag("overlay")==null
+                        &&("home".equals(tab)||"movie".equals(tab))) selectTab(tab);
+                });
+            if(series.isEmpty()&&!seriesCats.isEmpty())
+                ensureCategory("series",firstCategoryId(seriesCats),()->{
+                    if(gen==loadGeneration&&rootFrame.findViewWithTag("overlay")==null
+                        &&("home".equals(tab)||"series".equals(tab))) selectTab(tab);
+                });
+        };
+        if(!movieCats.isEmpty()&&!seriesCats.isEmpty()){ featured.run(); return; }
+        // Categorías aún en camino: esperarlas (son livianas) y luego la destacada.
+        client.categories("movie",new XtreamClient.Cb<List<Models.Category>>(){
+            public void ok(List<Models.Category> v){
+                if(gen!=loadGeneration)return;
+                movieCats=v; catalogCache.saveCats("movie",v);
+                client.categories("series",new XtreamClient.Cb<List<Models.Category>>(){
+                    public void ok(List<Models.Category> v2){
+                        if(gen!=loadGeneration)return;
+                        seriesCats=v2; catalogCache.saveCats("series",v2); featured.run();
+                    }
+                    public void err(String m){ featured.run(); }
+                });
+            }
+            public void err(String m){ featured.run(); }
+        });
+    }
+
+    // ---------- HOME ----------
+    LinearLayout header(String title){
+        LinearLayout h=new LinearLayout(this); h.setOrientation(LinearLayout.HORIZONTAL);
+        h.setGravity(Gravity.CENTER_VERTICAL); h.setPadding(dp(16),dp(12),dp(16),dp(8));
+        ImageView logo=logoImage();
+        h.addView(logo,new LinearLayout.LayoutParams(dp(36),dp(36)));
+        TextView t=tv("  "+title,20,TXT,true);
+        h.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+        Button search=btn("🔍",false); search.setOnClickListener(v->showSearch());
+        h.addView(search);
+        return h;
+    }
+    void showHome(){
+        content.removeAllViews();
+        ScrollView sv=new ScrollView(this);
+        LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(col); content.addView(sv);
+        col.addView(header("Vicro TV"));
+        // Hero
+        Models.Item hero=!movies.isEmpty()?movies.get(new Random().nextInt(Math.min(movies.size(),20))):(!live.isEmpty()?live.get(0):null);
+        if(hero!=null){
+            FrameLayout heroBox=new FrameLayout(this);
+            ImageView img=new ImageView(this); img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            ImageLoader.get(this).load(hero.icon,img,dp(720),dp(420));
+            heroBox.addView(img,new FrameLayout.LayoutParams(-1,-1));
+            LinearLayout over=new LinearLayout(this); over.setOrientation(LinearLayout.VERTICAL);
+            over.setGravity(Gravity.BOTTOM); over.setPadding(dp(18),dp(18),dp(18),dp(18));
+            over.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.TRANSPARENT,0xE6070B16}));
+            over.addView(tv("DESTACADO",11,ORANGE2,true));
+            TextView ht=tv(hero.name,26,TXT,true); ht.setMaxLines(2); over.addView(ht);
+            if(!hero.genre.isEmpty()||!hero.year.isEmpty())
+                over.addView(tv((hero.year+"  "+hero.genre).trim(),13,MUT,false));
+            Button play=btn("▶  Ver ahora",true);
+            play.setOnClickListener(v->openItem(hero));
+            LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(dp(180),-2); pp.topMargin=dp(10);
+            over.addView(play,pp);
+            over.setClickable(false); img.setClickable(false);
+            heroBox.setClickable(true); heroBox.setFocusable(true);
+            heroBox.setOnClickListener(v->openItem(hero));
+            heroBox.addView(over,new FrameLayout.LayoutParams(-1,-1));
+            col.addView(heroBox,new LinearLayout.LayoutParams(-1,dp(landscape()?260:340)));
+        }
+        // Seguir viendo
+        List<Store.Hist> hist=store.history();
+        if(!hist.isEmpty()){
+            List<Models.Item> items=new ArrayList<>();
+            for(Store.Hist h:hist) items.add(h.item);
+            addRow(col,"▶ Seguir viendo",items);
+        }
+        if(!live.isEmpty()) addRow(col,"📺 En vivo ahora",live.subList(0,Math.min(live.size(),16)));
+        if(!movies.isEmpty()) addRow(col,"🎬 Películas",movies.subList(0,Math.min(movies.size(),16)));
+        if(!series.isEmpty()) addRow(col,"🍿 Series",series.subList(0,Math.min(series.size(),16)));
+        // Favoritos
+        List<Models.Item> favs=favoriteItems();
+        if(!favs.isEmpty()) addRow(col,"❤️ Mis favoritos",favs.subList(0,Math.min(favs.size(),16)));
+        if(live.isEmpty()&&movies.isEmpty()&&series.isEmpty()){
+            TextView e=tv("Tu cuenta no devolvió contenido todavía. Revisa con tu proveedor o vuelve a entrar.",15,MUT,false);
+            e.setPadding(dp(18),dp(30),dp(18),dp(30)); col.addView(e);
+            Button retry=btn("Reintentar",true); retry.setOnClickListener(v->loadAll()); col.addView(retry);
+        }
+    }
+    List<Models.Item> favoriteItems(){
+        Set<String> f=store.favorites(); List<Models.Item> out=new ArrayList<>();
+        for(List<Models.Item> list:Arrays.asList(live,movies,series))
+            for(Models.Item it:list) if(f.contains(it.key())) out.add(it);
+        return out;
+    }
+    void addRow(LinearLayout col,String title,List<Models.Item> items){
+        TextView t=tv(title,18,TXT,true); t.setPadding(dp(16),dp(18),dp(16),dp(8)); col.addView(t);
+        HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout rowL=new LinearLayout(this); rowL.setOrientation(LinearLayout.HORIZONTAL);
+        rowL.setPadding(dp(12),0,dp(12),0);
+        for(Models.Item it:items) rowL.addView(posterCard(it,true),new LinearLayout.LayoutParams(dp(128),dp(205)));
+        hsv.addView(rowL);
+        col.addView(hsv,new LinearLayout.LayoutParams(-1,dp(212)));
+    }
+
+    // ---------- TV EN VIVO ----------
+    String liveCat="all"; boolean liveFavOnly=false; String liveQuery="";
+    void showLive(){
+        content.removeAllViews();
+        LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+        content.addView(col);
+        // Video arriba
+        FrameLayout videoBox=new FrameLayout(this); videoBox.setBackgroundColor(Color.BLACK); videoBox.setTag("liveVideoBox");
+        attachPlayer(videoBox);
+        Button fs=btn("⛶",false);
+        fs.setOnClickListener(v->{ if(nowPlaying!=null) openFullscreen(nowPlaying,nowUrl); else toast("Elige un canal primero"); });
+        FrameLayout.LayoutParams fsp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
+        fsp.setMargins(0,dp(8),dp(8),0); videoBox.addView(fs,fsp);
+        int vh=landscape()?dp(240):Math.round(getResources().getDisplayMetrics().widthPixels*9f/16f);
+        col.addView(videoBox,new LinearLayout.LayoutParams(-1,vh));
+        // Ahora suena + EPG
+        TextView now=tv(nowPlaying!=null&&nowPlaying.type.equals("live")?"📺 "+nowPlaying.name:"Elige un canal para ver",16,TXT,true);
+        now.setPadding(dp(16),dp(10),dp(16),0); now.setTag("nowLabel"); col.addView(now);
+        TextView epg=tv("",13,MUT,false); epg.setPadding(dp(16),dp(2),dp(16),dp(6)); epg.setTag("epgLabel"); col.addView(epg);
+        if(nowPlaying!=null&&nowPlaying.type.equals("live")) loadEpg(nowPlaying,epg);
+        // Buscador + favoritos
+        LinearLayout tools=new LinearLayout(this); tools.setOrientation(LinearLayout.HORIZONTAL);
+        tools.setPadding(dp(12),dp(4),dp(12),dp(4));
+        EditText q=input("Buscar canal…",false); q.setText(liveQuery);
+        Button fav=btn(liveFavOnly?"❤️ Favoritos":"🤍 Favoritos",liveFavOnly);
+        Button guide=btn("🗓 Guía",false);
+        guide.setOnClickListener(v->showGuide());
+        tools.addView(q,new LinearLayout.LayoutParams(0,-2,1)); tools.addView(guide); tools.addView(fav);
+        col.addView(tools);
+        // Grupos (países/temas) + categorías reales del proveedor
+        HorizontalScrollView hsvG=new HorizontalScrollView(this); hsvG.setHorizontalScrollBarEnabled(false);
+        LinearLayout groupChips=new LinearLayout(this); groupChips.setOrientation(LinearLayout.HORIZONTAL);
+        groupChips.setPadding(dp(12),dp(4),dp(12),dp(2));
+        hsvG.addView(groupChips); col.addView(hsvG);
+        HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips=new LinearLayout(this); chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setPadding(dp(12),dp(2),dp(12),dp(8));
+        hsv.addView(chips); col.addView(hsv);
+        ListView rv=new ListView(this); rv.setDivider(null); rv.setCacheColorHint(Color.TRANSPARENT);
+        rv.setItemsCanFocus(true); // corazon alcanzable con D-pad; el toque de fila va SOLO por onItemClick rv.setChoiceMode(ListView.CHOICE_MODE_NONE);
+        rv.setOnItemClickListener((parent,view,pos,id)->{
+            Object it=parent.getItemAtPosition(pos);
+            if(it instanceof Models.Item){
+                Models.Item ch=(Models.Item)it;
+                playUrl(ch,urlFor(ch),true);
+                now.setText("📺 "+ch.name); epg.setText("Cargando guía…");
+                loadEpg(ch,epg);
+                if(rv.getAdapter()!=null) ((BaseAdapter)rv.getAdapter()).notifyDataSetChanged();
+            }
+        });
+        col.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
+        Runnable refresh=()->{
+            List<Models.Item> filtered=filterLive();
+            rv.setAdapter(new ChannelAdapter(filtered));
+        };
+        // Cambiar de chip NO reconstruye la pantalla (eso despegaba el video y
+        // recargaba el canal): solo repinta chips y refresca la lista.
+        final Runnable[] paintChips=new Runnable[1];
+        paintChips[0]=()->{
+            groupChips.removeAllViews(); chips.removeAllViews();
+            addChip(groupChips,"Todos","all",liveGroup,id->{ liveGroup=id; liveCat="all"; paintChips[0].run(); refresh.run(); });
+            for(String[] g:groupsPresent(liveCats))
+                addChip(groupChips,g[1],g[0],liveGroup,id->{ liveGroup=id; liveCat="all"; paintChips[0].run(); refresh.run(); });
+            addChip(chips,"Todas","all",liveCat,id->{ liveCat=id; paintChips[0].run(); refresh.run(); });
+            Set<String> inGroup=groupCatIds(liveCats,liveGroup);
+            for(Models.Category c:liveCats){
+                if(!liveGroup.equals("all")&&!inGroup.contains(c.id)) continue;
+                addChip(chips,c.name,c.id,liveCat,id->{
+                    liveCat=id; paintChips[0].run();
+                    ensureCategory("live",id,refresh);
+                });
+            }
+        };
+        paintChips[0].run();
+        fav.setOnClickListener(v->{
+            liveFavOnly=!liveFavOnly;
+            fav.setText(liveFavOnly?"❤️ Favoritos":"🤍 Favoritos");
+            refresh.run();
+        });
+        q.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){
+                liveQuery=s.toString();
+                final String snapshot=liveQuery;
+                ticker.h.postDelayed(()->{ if(snapshot.equals(liveQuery)) refresh.run(); },120);
+            }
+            public void afterTextChanged(Editable s){}
+        });
+        refresh.run();
+        // Zapping: último canal
+        if(lastChannel!=null && (nowPlaying==null||!nowPlaying.id.equals(lastChannel.id))){
+            Button last=btn("↩ Último canal: "+lastChannel.name,false);
+            last.setOnClickListener(v->{ playUrl(lastChannel,urlFor(lastChannel),true); showLive(); });
+            col.addView(last);
+        }
+    }
+    List<Models.Item> filterLive(){
+        Set<String> favs=liveFavOnly?store.favorites():null;
+        Set<String> inGroup=groupCatIds(liveCats,liveGroup);
+        List<Models.Item> out=new ArrayList<>();
+        String q=norm(liveQuery);
+        // Fuente: la categoría cacheada si se eligió una; si no, todo lo cargado.
+        List<Models.Item> src=live;
+        if(!liveCat.equals("all")&&liveByCat.containsKey(liveCat)) src=liveByCat.get(liveCat);
+        for(Models.Item it:src){
+            if(!liveCat.equals("all") && !liveCat.equals(it.categoryId)) continue;
+            if(!liveGroup.equals("all") && !inGroup.contains(it.categoryId)) continue;
+            if(favs!=null && !favs.contains(it.key())) continue;
+            if(!q.isEmpty() && !it.normName.contains(q)) continue;
+            out.add(it);
+        }
+        return out;
+    }
+    void addChip(LinearLayout parent,String label,String id,String selected,java.util.function.Consumer<String> cb){
+        Button b=btn(label,id.equals(selected)); b.setTextSize(13);
+        b.setOnClickListener(v->cb.accept(id));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2); p.rightMargin=dp(8);
+        parent.addView(b,p);
+    }
+    /** Guía tipo cable básica: canales visibles con Ahora/Luego (primeros 30). */
+    void showGuide(){
+        FrameLayout o=overlay();
+        LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+        o.addView(col);
+        LinearLayout top=new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL); top.setPadding(dp(12),dp(12),dp(12),dp(8));
+        Button back=btn("←",false); back.setOnClickListener(v->{ closeOverlay(); selectTab(tab); });
+        top.addView(back); top.addView(tv("  🗓 Guía de TV",19,TXT,true));
+        col.addView(top);
+        ScrollView sv=new ScrollView(this);
+        LinearLayout rows=new LinearLayout(this); rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setPadding(dp(12),0,dp(12),dp(20)); sv.addView(rows); col.addView(sv);
+        List<Models.Item> pool=filterLive();
+        int n=Math.min(pool.size(),30);
+        if(n==0) rows.addView(tv("Sin canales en este filtro.",15,MUT,false));
+        for(int i=0;i<n;i++){
+            Models.Item ch=pool.get(i);
+            LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.VERTICAL);
+            row.setBackground(focusBg(PANEL,12)); row.setPadding(dp(12),dp(10),dp(12),dp(10));
+            TextView name=tv((ch.num>0?ch.num:i+1)+"  "+ch.name,15,TXT,true);
+            TextView epg=tv("Cargando guía…",13,MUT,false);
+            name.setClickable(false); epg.setClickable(false);
+            row.addView(name); row.addView(epg);
+            row.setClickable(true); row.setFocusable(true);
+            row.setOnClickListener(v->{ closeOverlay(); tab="live"; paintNav(); playUrl(ch,urlFor(ch),true); showLive(); });
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.bottomMargin=dp(8);
+            rows.addView(row,p);
+            // EPG por canal visible; precarga también la guía del siguiente en zapping.
+            client.epg(ch.id,new XtreamClient.Cb<List<Models.EpgEntry>>(){
+                public void ok(List<Models.EpgEntry> list){
+                    long nowS=System.currentTimeMillis()/1000;
+                    Models.EpgEntry cur=null,next=null;
+                    for(Models.EpgEntry e:list){
+                        if(e.start<=nowS&&e.end>nowS)cur=e;
+                        else if(e.start>nowS&&next==null)next=e;
+                    }
+                    StringBuilder sb=new StringBuilder();
+                    if(cur!=null)sb.append("Ahora: ").append(cur.title);
+                    if(next!=null){
+                        if(sb.length()>0)sb.append("\n");
+                        sb.append("Luego ").append(new java.text.SimpleDateFormat("HH:mm",Locale.ROOT)
+                            .format(new Date(next.start*1000L))).append(": ").append(next.title);
+                    }
+                    epg.setText(sb.length()==0?"Sin guía":sb.toString());
+                }
+                public void err(String m){ epg.setText("Sin guía"); }
+            });
+        }
+    }
+    void loadEpg(Models.Item ch,TextView label){
+        label.setTag("epg:"+ch.id);
+        client.epg(ch.id,new XtreamClient.Cb<List<Models.EpgEntry>>(){
+            public void ok(List<Models.EpgEntry> list){
+                if(!("epg:"+ch.id).equals(label.getTag())) return; // respuesta vieja no pinta
+                if(nowPlaying==null||!nowPlaying.id.equals(ch.id)) return;
+                long nowS=System.currentTimeMillis()/1000;
+                Models.EpgEntry current=null, next=null;
+                for(Models.EpgEntry e:list){
+                    if(e.start<=nowS && e.end>nowS) current=e;
+                    else if(e.start>nowS && next==null) next=e;
+                }
+                StringBuilder sb=new StringBuilder();
+                if(current!=null) sb.append("Ahora: ").append(current.title);
+                if(next!=null){
+                    if(sb.length()>0) sb.append("\n");
+                    String hora=new java.text.SimpleDateFormat("HH:mm",Locale.ROOT).format(new Date(next.start*1000L));
+                    sb.append("Luego ").append(hora).append(": ").append(next.title);
+                }
+                label.setText(sb.length()==0?"Sin guía para este canal":sb.toString());
+            }
+            public void err(String m){ if(("epg:"+ch.id).equals(label.getTag())) label.setText(""); }
+        });
+    }
+    void attachPlayer(ViewGroup parent){
+        if(playerView.getParent()!=null) ((ViewGroup)playerView.getParent()).removeView(playerView);
+        parent.addView(playerView,new FrameLayout.LayoutParams(-1,-1));
+    }
+
+    /** v2.9 UN SOLO camino de toque en grillas (películas/series/buscador/
+        favoritos): GridView.onItemClick y nada más. La tarjeta NO es clicable
+        (antes tarjeta+grilla disparaban dos veces: la primera abría la ficha,
+        la segunda la cerraba y parecía que no respondía). El corazón es el
+        único hijo clicable/focusable: su zona marca favorito, el resto abre. */
+    void setupPosterGrid(GridView rv){
+        rv.setChoiceMode(GridView.CHOICE_MODE_NONE);
+        // GridView no tiene setItemsCanFocus (solo ListView): el corazón
+        // focusable + FOCUS_AFTER_DESCENDANTS lo hace alcanzable con D-pad.
+        rv.setOnItemClickListener((parent,view,pos,id)->{
+            Object it=parent.getItemAtPosition(pos);
+            if(it instanceof Models.Item) openItem((Models.Item)it);
+        });
+    }
+    // ---------- PELÍCULAS / SERIES ----------
+    String gridCatMovie="all", gridCatSeries="all", gridQuery="";
+    void showGrid(String kind){
+        content.removeAllViews();
+        LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+        content.addView(col);
+        col.addView(header(kind.equals("movie")?"Películas":"Series"));
+        LinearLayout tools=new LinearLayout(this); tools.setOrientation(LinearLayout.HORIZONTAL);
+        tools.setPadding(dp(12),dp(4),dp(12),dp(4));
+        EditText q=input(kind.equals("movie")?"Buscar película…":"Buscar serie…",false);
+        q.setText(gridQuery);
+        tools.addView(q,new LinearLayout.LayoutParams(0,-2,1)); col.addView(tools);
+        HorizontalScrollView hsvG=new HorizontalScrollView(this); hsvG.setHorizontalScrollBarEnabled(false);
+        LinearLayout groupChips=new LinearLayout(this); groupChips.setOrientation(LinearLayout.HORIZONTAL);
+        groupChips.setPadding(dp(12),dp(4),dp(12),dp(2)); hsvG.addView(groupChips); col.addView(hsvG);
+        HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips=new LinearLayout(this); chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setPadding(dp(12),dp(2),dp(12),dp(8)); hsv.addView(chips); col.addView(hsv);
+        GridView rv=new GridView(this); rv.setTag("gridView"); setupPosterGrid(rv);
+        int cols=landscape()||isTv()?6:3;
+        rv.setNumColumns(cols); rv.setPadding(dp(8),0,dp(8),dp(8));
+        col.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
+        Button more=btn("Cargar más",false);
+        more.setVisibility(View.GONE);
+        col.addView(more);
+        List<Models.Category> cats=kind.equals("movie")?movieCats:seriesCats;
+        // Categorías primero: sin categoría elegida se abre la primera (solo esa
+        // se descarga), no todo el catálogo del proveedor.
+        String curCat=kind.equals("movie")?gridCatMovie:gridCatSeries;
+        if(curCat.equals("all")&&gridQuery.isEmpty()&&!cats.isEmpty()){
+            String first=firstCategoryId(cats);
+            if(kind.equals("movie"))gridCatMovie=first; else gridCatSeries=first;
+        }
+        final List<Models.Item> filtered=new ArrayList<>();
+        final PosterAdapter[] adapterBox=new PosterAdapter[1];
+        final int[] shown={0};
+        Runnable paintMore=()->{
+            int left=filtered.size()-shown[0];
+            more.setVisibility(left>0?View.VISIBLE:View.GONE);
+            if(left>0) more.setText("Cargar más ("+left+" restantes)");
+        };
+        more.setOnClickListener(v->{
+            int end=Math.min(filtered.size(),shown[0]+300);
+            if(adapterBox[0]!=null && end>shown[0]){
+                adapterBox[0].items.addAll(filtered.subList(shown[0],end));
+                shown[0]=end;
+                adapterBox[0].notifyDataSetChanged();
+            }
+            paintMore.run();
+        });
+        Runnable refresh=()->{
+            String cat=kind.equals("movie")?gridCatMovie:gridCatSeries;
+            String group=kind.equals("movie")?movieGroup:seriesGroup;
+            Set<String> inGroup=groupCatIds(cats,group);
+            String query=norm(q.getText().toString());
+            List<Models.Item> src=listFor(kind);
+            if(!cat.equals("all")&&cacheFor(kind).containsKey(cat)) src=cacheFor(kind).get(cat);
+            filtered.clear();
+            for(Models.Item it:src){
+                if(!cat.equals("all")&&!cat.equals(it.categoryId))continue;
+                if(!group.equals("all")&&!inGroup.contains(it.categoryId))continue;
+                if(!query.isEmpty()&&!it.normName.contains(query))continue;
+                filtered.add(it);
+            }
+            // Primera pagina de 600; el resto llega con "Cargar mas" (sin tope duro)
+            shown[0]=Math.min(filtered.size(),300);
+            adapterBox[0]=new PosterAdapter(new ArrayList<>(filtered.subList(0,shown[0])),false);
+            rv.setAdapter(adapterBox[0]);
+            paintMore.run();
+        };
+        final Runnable[] paintChips=new Runnable[1];
+        paintChips[0]=()->{
+            groupChips.removeAllViews(); chips.removeAllViews();
+            String group=kind.equals("movie")?movieGroup:seriesGroup;
+            String sel=kind.equals("movie")?gridCatMovie:gridCatSeries;
+            addChip(groupChips,"Todos","all",group,id->{
+                if(kind.equals("movie")){movieGroup=id;gridCatMovie="all";}else{seriesGroup=id;gridCatSeries="all";}
+                paintChips[0].run(); refresh.run();
+            });
+            for(String[] g:groupsPresent(cats))
+                addChip(groupChips,g[1],g[0],group,id->{
+                    if(kind.equals("movie")){movieGroup=id;gridCatMovie="all";}else{seriesGroup=id;gridCatSeries="all";}
+                    paintChips[0].run(); refresh.run();
+                });
+            addChip(chips,"Todas","all",sel,id->{
+                if(kind.equals("movie"))gridCatMovie=id; else gridCatSeries=id;
+                paintChips[0].run(); refresh.run();
+            });
+            Set<String> inGroup=groupCatIds(cats,group);
+            for(Models.Category c:cats){
+                if(!group.equals("all")&&!inGroup.contains(c.id)) continue;
+                addChip(chips,c.name,c.id,sel,id->{
+                    if(kind.equals("movie"))gridCatMovie=id; else gridCatSeries=id;
+                    paintChips[0].run();
+                    ensureCategory(kind,id,refresh);
+                });
+            }
+        };
+        paintChips[0].run();
+        String selCat=kind.equals("movie")?gridCatMovie:gridCatSeries;
+        if(!selCat.equals("all")) ensureCategory(kind,selCat,refresh);
+        q.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){
+                gridQuery=s.toString();
+                final String snapshot=gridQuery;
+                ticker.h.postDelayed(()->{ if(snapshot.equals(gridQuery)) refresh.run(); },120);
+            }
+            public void afterTextChanged(Editable s){}
+        });
+        refresh.run();
+    }
+
+    // ---------- FICHA / DETALLE ----------
+    void openItem(Models.Item it){
+        if(it==null||it.id==null||it.id.trim().isEmpty()){ toast("Este título viene incompleto del servidor"); return; }
+        if("live".equals(it.type)){ tab="live"; paintNav(); playUrl(it,urlFor(it),true); showLive(); }
+        else if("movie".equals(it.type)) showMovieDetail(it);
+        else if("episode".equals(it.type)) openFullscreen(it,urlFor(it)); // Seguir viendo: el episodio suena, no abre ficha con id de episodio
+        else showSeriesDetail(it);
+    }
+    FrameLayout overlay(){
+        View old=rootFrame.findViewWithTag("overlay");
+        if(old!=null) rootFrame.removeView(old); // un solo overlay: ficha, buscador o fullscreen
+        FrameLayout o=new FrameLayout(this); o.setBackgroundColor(BG); o.setTag("overlay");
+        rootFrame.addView(o,new FrameLayout.LayoutParams(-1,-1));
+        return o;
+    }
+    void closeOverlay(){
+        View o=rootFrame.findViewWithTag("overlay");
+        if(o!=null) rootFrame.removeView(o);
+        fullscreenOpen=false;
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        showSystemUi();
+        // Sin audio fantasma: pelicula/episodio se pausa al volver; el vivo solo
+        // sigue si volvemos a la pestana TV, donde el miniplayer queda visible.
+        if(nowPlaying!=null && player!=null
+            && (!"live".equals(nowPlaying.type) || !"live".equals(tab))){
+            saveProgress();
+            try{ player.pause(); }catch(Throwable ignored){}
+        }
+    }
+    /** Volver del fullscreen sin reconstruir TV: el miniplayer recibe la misma vista. */
+    void returnFromOverlay(){
+        closeOverlay();
+        if("live".equals(tab) && content!=null){
+            View vb=content.findViewWithTag("liveVideoBox");
+            if(vb instanceof ViewGroup){ attachPlayer((ViewGroup)vb); return; }
+        }
+        selectTab(tab);
+    }
+    void showSystemUi(){
+        try{ getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE); }
+        catch(Throwable ignored){}
+    }
+    LinearLayout detailScaffold(FrameLayout o,Models.Item it){
+        ScrollView sv=new ScrollView(this);
+        LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(col); o.addView(sv);
+        FrameLayout hero=new FrameLayout(this);
+        ImageView img=new ImageView(this); img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ImageLoader.get(this).load(it.icon,img,dp(720),dp(420));
+        hero.addView(img,new FrameLayout.LayoutParams(-1,-1));
+        Button back=btn("← Volver",false); back.setOnClickListener(v->closeOverlay());
+        FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);
+        bp.setMargins(dp(12),dp(12),0,0); hero.addView(back,bp);
+        col.addView(hero,new LinearLayout.LayoutParams(-1,dp(landscape()?240:360)));
+        LinearLayout body=new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(18),dp(14),dp(18),dp(30)); col.addView(body);
+        TextView t=tv(it.name,26,TXT,true); body.addView(t);
+        String meta=((it.year.isEmpty()?"":it.year+"  ")+(it.rating.isEmpty()?"":"⭐ "+it.rating+"  ")+it.genre).trim();
+        if(!meta.isEmpty()) body.addView(tv(meta,14,ORANGE2,false));
+        return body;
+    }
+    void showMovieDetail(Models.Item it){
+        FrameLayout o=overlay();
+        LinearLayout body=detailScaffold(o,it);
+        TextView plot=tv(it.plot.isEmpty()?"":it.plot,15,MUT,false); // ficha instantánea con lo guardado
+        plot.setPadding(0,dp(10),0,dp(10)); body.addView(plot);
+        TextView extra=tv("",13,MUT,false); body.addView(extra);
+        LinearLayout actions=new LinearLayout(this); actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button play=btn("▶ Reproducir",true);
+        // Al tiro: activo desde el primer toque con la extensión de la lista
+        // (container_extension del proveedor); vodInfo completa detrás y
+        // ajusta extensión/id sin bloquear.
+        play.setOnClickListener(v->openFullscreen(it,urlFor(it)));
+        Button fav=btn(store.isFav(it)?"❤️ Favorito":"🤍 Favorito",false);
+        fav.setOnClickListener(v->{ boolean n=store.toggleFav(it); fav.setText(n?"❤️ Favorito":"🤍 Favorito"); });
+        Button vlc=btn("VLC",false);
+        vlc.setOnClickListener(v->openVlc(urlFor(it),it.name));
+        actions.addView(play); actions.addView(fav); actions.addView(vlc);
+        body.addView(actions);
+        client.vodInfo(it.id,new XtreamClient.Cb<Models.Item>(){
+            public void ok(Models.Item info){
+                if(!info.plot.isEmpty()){ it.plot=info.plot; plot.setText(info.plot); }
+                if(info.ext!=null&&!info.ext.trim().isEmpty()) it.ext=info.ext;
+                if(info.id!=null&&!info.id.trim().isEmpty()) it.id=info.id.trim();
+                StringBuilder sb=new StringBuilder();
+                if(!info.duration.isEmpty())sb.append("Duración: ").append(info.duration).append("\n");
+                if(!info.director.isEmpty())sb.append("Dirección: ").append(info.director).append("\n");
+                if(!info.cast.isEmpty())sb.append("Reparto: ").append(info.cast);
+                extra.setText(sb.toString());
+            }
+            public void err(String m){ if(it.plot.isEmpty())plot.setText("Sin sinopsis."); }
+        });
+    }
+    void showSeriesDetail(Models.Item it){
+        FrameLayout o=overlay();
+        LinearLayout body=detailScaffold(o,it);
+        TextView plot=tv(it.plot.isEmpty()?"Cargando temporadas…":it.plot,15,MUT,false);
+        plot.setPadding(0,dp(10),0,dp(10)); body.addView(plot);
+        Button fav=btn(store.isFav(it)?"❤️ Favorito":"🤍 Favorito",false);
+        fav.setOnClickListener(v->{ boolean n=store.toggleFav(it); fav.setText(n?"❤️ Favorito":"🤍 Favorito"); });
+        body.addView(fav);
+        LinearLayout seasonsBox=new LinearLayout(this); seasonsBox.setOrientation(LinearLayout.VERTICAL);
+        body.addView(seasonsBox);
+        client.seriesInfo(it.id,new XtreamClient.Cb<JSONObject>(){
+            public void ok(JSONObject root){
+                JSONObject info=root.optJSONObject("info");
+                if(info!=null && plot.getText().toString().startsWith("Cargando"))
+                    plot.setText(info.optString("plot","Sin sinopsis."));
+                JSONObject eps=root.optJSONObject("episodes");
+                if(eps==null){ seasonsBox.addView(tv("Sin episodios.",14,MUT,false)); return; }
+                List<String> seasons=new ArrayList<>();
+                Iterator<String> k=eps.keys(); while(k.hasNext())seasons.add(k.next());
+                Collections.sort(seasons,(a,b)->{
+                    try{return Integer.compare(Integer.parseInt(a),Integer.parseInt(b));}catch(Exception e){return a.compareTo(b);}
+                });
+                HorizontalScrollView hsv=new HorizontalScrollView(MainActivity.this);
+                LinearLayout chips=new LinearLayout(MainActivity.this); chips.setOrientation(LinearLayout.HORIZONTAL);
+                hsv.addView(chips); seasonsBox.addView(hsv);
+                LinearLayout epBox=new LinearLayout(MainActivity.this); epBox.setOrientation(LinearLayout.VERTICAL);
+                seasonsBox.addView(epBox);
+                java.util.function.Consumer<String> showSeason=season->{
+                    epBox.removeAllViews();
+                    JSONArray arr=eps.optJSONArray(season);
+                    if(arr==null)return;
+                    List<JSONObject> list=new ArrayList<>();
+                    for(int i=0;i<arr.length();i++){ JSONObject e=arr.optJSONObject(i); if(e!=null)list.add(e); }
+                    list.sort((a,b)->Integer.compare(a.optInt("episode_num",0),b.optInt("episode_num",0)));
+                    for(JSONObject e:list){
+                        Models.Item ep=new Models.Item(); ep.type="episode"; ep.seriesId=it.id;
+                        ep.id=e.optString("id",""); ep.ext=XtreamClient.cleanExt(e.optString("container_extension",""),"mp4");
+                        ep.name=it.name+" · T"+season+" E"+e.optInt("episode_num",0);
+                        ep.icon=it.icon;
+                        String title=e.optString("title","Episodio "+e.optInt("episode_num",0));
+                        Button b=btn("▶  "+title,false); b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+                        b.setOnClickListener(v->openFullscreen(ep,client.seriesUrl(ep.id,ep.ext)));
+                        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.topMargin=dp(8);
+                        epBox.addView(b,p);
+                    }
+                };
+                for(String s:seasons) addChip(chips,"Temporada "+s,s,seasons.get(0),showSeason);
+                if(!seasons.isEmpty()) showSeason.accept(seasons.get(0));
+            }
+            public void err(String m){ plot.setText(m); }
+        });
+    }
+
+    // ---------- REPRODUCTOR PANTALLA COMPLETA ----------
+    void openFullscreen(Models.Item it,String url){
+      try{
+        if(it==null){ toast("Título no válido"); return; }
+        FrameLayout o=overlay(); o.setBackgroundColor(Color.BLACK);
+        fullscreenOpen=true;
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        attachPlayer(o);
+        // Mismo canal/película que ya suena: solo agrandar, sin setMediaItem/prepare
+        // (eso era la recarga al poner horizontal). Solo se carga si es otro título.
+        boolean same=nowPlaying!=null && nowPlaying.key().equals(it.key())
+            && url!=null && url.equals(nowUrl)
+            && player.getPlaybackState()!=Player.STATE_IDLE;
+        if(same){ try{ player.play(); }catch(Throwable ignored){} }
+        else playUrl(it,url,true);
+        LinearLayout top=new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL); top.setPadding(dp(12),dp(10),dp(12),dp(10));
+        Button back=btn("←",false);
+        back.setOnClickListener(v->{ saveProgress(); returnFromOverlay(); });
+        LinearLayout titleCol=new LinearLayout(this); titleCol.setOrientation(LinearLayout.VERTICAL);
+        TextView title=tv("  "+it.name,17,TXT,true); title.setMaxLines(1); title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setTag("fsTitle"); titleCol.addView(title);
+        TextView epgLabel=tv("",12,MUT,false); epgLabel.setMaxLines(2); epgLabel.setTag("fsEpg");
+        epgLabel.setPadding(dp(8),0,0,0); titleCol.addView(epgLabel);
+        if("live".equals(it.type)) loadEpg(it,epgLabel);
+        Button tracks=btn("⚙️ Calidad/Audio",false); tracks.setOnClickListener(v->showTrackDialog());
+        top.addView(back); top.addView(titleCol,new LinearLayout.LayoutParams(0,-2,1));
+        top.addView(tracks);
+        // Sin VLC en canales en vivo (pedido de Bryan); solo películas/series.
+        if(!"live".equals(it.type)){
+            Button vlc=btn("VLC",false);
+            vlc.setOnClickListener(v->{ if(nowPlaying!=null)openVlc(nowUrl,nowPlaying.name); });
+            top.addView(vlc);
+        }
+        o.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
+        // Zapping en vivo con botones laterales
+        if("live".equals(it.type)){
+            Button prev=btn("▲",false), next=btn("▼",false);
+            prev.setOnClickListener(v->zap(-1,o)); next.setOnClickListener(v->zap(1,o));
+            FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.CENTER_VERTICAL);
+            pp.setMargins(0,0,dp(10),dp(70)); o.addView(prev,pp);
+            FrameLayout.LayoutParams np=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.CENTER_VERTICAL);
+            np.setMargins(0,dp(70),dp(10),0); o.addView(next,np);
+        }
+        hideSystemUi();
+      }catch(Throwable t){ logError("fullscreen",t); showPlayError("No se pudo abrir la pantalla completa."); }
+    }
+    void zap(int dir,FrameLayout o){
+        if(nowPlaying==null||live.isEmpty())return;
+        // Zapping dentro de la categoría/filtro que Bryan está viendo, no de todo el catálogo.
+        List<Models.Item> pool=filterLive();
+        int idx=-1;
+        for(int i=0;i<pool.size();i++) if(pool.get(i).id.equals(nowPlaying.id)){ idx=i; break; }
+        if(idx<0){ pool=live; for(int i=0;i<pool.size();i++) if(pool.get(i).id.equals(nowPlaying.id)){ idx=i; break; } }
+        if(idx<0||pool.isEmpty())return;
+        Models.Item ch=pool.get((idx+dir+pool.size())%pool.size());
+        playUrl(ch,urlFor(ch),true);
+        View title=o.findViewWithTag("fsTitle");
+        if(title instanceof TextView) ((TextView)title).setText("  "+ch.name);
+        View epgLabel=o.findViewWithTag("fsEpg");
+        if(epgLabel instanceof TextView){ ((TextView)epgLabel).setText("Cargando guía…"); loadEpg(ch,(TextView)epgLabel); }
+        toast(ch.name);
+    }
+    void hideSystemUi(){
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+    }
+    void showTrackDialog(){
+        try{
+            Tracks tracks=player.getCurrentTracks();
+            List<String> labels=new ArrayList<>();
+            List<Tracks.Group> groups=new ArrayList<>();
+            for(Tracks.Group g:tracks.getGroups()){
+                int type=g.getType();
+                String kind=type==C.TRACK_TYPE_VIDEO?"Video":type==C.TRACK_TYPE_AUDIO?"Audio":type==C.TRACK_TYPE_TEXT?"Subtítulos":"Otro";
+                for(int i=0;i<g.length;i++){
+                    Format f=g.getTrackFormat(i);
+                    String codec=type==C.TRACK_TYPE_AUDIO
+                        ? AudioDiag.codecName(f.sampleMimeType,f.codecs)+" "
+                        : type==C.TRACK_TYPE_VIDEO
+                        ? PlayDiag.videoCodecName(f.sampleMimeType,f.codecs)+" " : "";
+                    String desc=kind+": "+codec+(f.width>0?f.width+"×"+f.height+" ":"")
+                        +(f.language!=null?f.language+" ":"")+(f.label!=null?f.label:"")
+                        +(g.isTrackSupported(i)?"":"  (no compatible)")
+                        +(g.isTrackSelected(i)?"  ✓":"");
+                    labels.add(desc.trim()); groups.add(g);
+                }
+            }
+            if(labels.isEmpty()){ toast("Este stream no trae pistas para elegir"); return; }
+            new AlertDialog.Builder(this).setTitle("Calidad / Audio / Subtítulos")
+                .setItems(labels.toArray(new String[0]),(d,which)->{
+                    // selección por grupo: aplicar override del grupo elegido
+                    int acc=0;
+                    for(Tracks.Group g:tracks.getGroups()){
+                        if(which<acc+g.length){
+                            int idx=which-acc;
+                            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                                .setOverrideForType(new TrackSelectionOverride(g.getMediaTrackGroup(),idx)).build());
+                            toast("Pista aplicada");
+                            return;
+                        }
+                        acc+=g.length;
+                    }
+                }).show();
+        }catch(Exception e){ toast("No se pudieron leer las pistas"); }
+    }
+    void openVlc(String url,String title){
+        // Pausar el interno antes: si no, VLC pide 2ª conexión y el panel la rechaza.
+        saveProgress();
+        try{ if(player!=null)player.pause(); }catch(Throwable ignored){}
+        String mime=mimeFor(url); if(mime==null)mime="video/*";
+        try{
+            Intent i=new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(Uri.parse(url),mime);
+            i.setPackage("org.videolan.vlc");
+            i.putExtra("title",title);
+            startActivity(i);
+        }catch(Exception e){
+            try{
+                Intent i=new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(Uri.parse(url),mime);
+                startActivity(Intent.createChooser(i,"Abrir con…"));
+            }catch(Exception e2){ toast("Instala VLC para usar el respaldo"); }
+        }
+    }
+
+    // ---------- BUSCADOR GLOBAL ----------
+    void showSearch(){
+        FrameLayout o=overlay();
+        LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+        o.addView(col);
+        LinearLayout top=new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setPadding(dp(12),dp(12),dp(12),dp(8));
+        Button back=btn("←",false); back.setOnClickListener(v->closeOverlay());
+        EditText q=input("Buscar canales, películas, series…",false);
+        top.addView(back); top.addView(q,new LinearLayout.LayoutParams(0,-2,1));
+        col.addView(top);
+        GridView rv=new GridView(this); setupPosterGrid(rv);
+        rv.setNumColumns(landscape()||isTv()?6:3);
+        col.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
+        q.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){
+                String query=norm(s.toString());
+                List<Models.Item> out=new ArrayList<>();
+                if(query.length()>=2){
+                    for(List<Models.Item> list:Arrays.asList(live,movies,series)){
+                        int found=0;
+                        for(Models.Item it:list){
+                            if(it.normName.contains(query)){ out.add(it); if(++found>=100)break; }
+                        }
+                    }
+                }
+                rv.setAdapter(new PosterAdapter(out,false));
+            }
+            public void afterTextChanged(Editable s){}
+        });
+        q.requestFocus();
+    }
+
+
+    // ---------- ACTUALIZADOR ----------
+    boolean canInstall(){
+        return android.os.Build.VERSION.SDK_INT<26 || getPackageManager().canRequestPackageInstalls();
+    }
+    void checkUpdate(boolean manual){
+        Updater.check(this,new Updater.Cb(){
+            public void ok(Updater.Info info){
+                if(info.newerThanCurrent()){
+                    pendingUpdate=info;
+                    String msg="Vicro TV "+info.versionName+" ya está disponible."
+                        +(info.notes.isEmpty()?"":"\n\n"+info.notes)
+                        +"\n\nSe instala encima, sin perder tus datos.";
+                    new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("⬆️ Hay una actualización")
+                        .setMessage(msg)
+                        .setPositiveButton("Actualizar",(d,w)->downloadUpdate(info))
+                        .setNegativeButton("Después",null).show();
+                } else if(manual) toast("Ya tienes la última versión ("+Updater.currentVersionName(MainActivity.this)+") ✅");
+            }
+            public void err(String m){ if(manual)toast(m); }
+        });
+    }
+    void downloadUpdate(Updater.Info info){
+        ProgressDialog pd=new ProgressDialog(this);
+        pd.setTitle("Descargando Vicro TV "+info.versionName);
+        pd.setMessage("No cierres la app…");
+        pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+        pd.setMax(100); pd.setCancelable(false); pd.show();
+        java.io.File dest=new java.io.File(new java.io.File(getCacheDir(),"updates"),"vicro-iptv.apk");
+        Updater.downloadAsync(info,dest,
+            pct->Ui.post(()->pd.setProgress(pct)),
+            new Updater.Cb(){
+                public void ok(Updater.Info i){ pd.dismiss(); pendingUpdate=i; installDownloaded(); }
+                public void err(String m){ pd.dismiss(); toast(m); }
+            });
+    }
+    void installDownloaded(){
+        if(!canInstall()){
+            pendingInstall=true;
+            new AlertDialog.Builder(this)
+                .setTitle("Permiso para instalar")
+                .setMessage("Android pide permitir que Vicro TV instale actualizaciones.\n\nToca Permitir, activa «Permitir desde esta fuente» y vuelve: la instalación sigue sola.")
+                .setPositiveButton("Permitir",(d,w)->{
+                    try{
+                        Intent i=new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:"+getPackageName()));
+                        startActivity(i);
+                    }catch(Exception e){ toast("Abre Ajustes > Apps > Vicro TV > Instalar apps desconocidas"); }
+                })
+                .setNegativeButton("Cancelar",(d,w)->pendingInstall=false).show();
+            return;
+        }
+        try{
+            Uri uri=Uri.parse("content://com.vicro.iptv.apkprovider/vicro-iptv.apk");
+            Intent i=new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri,"application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        }catch(Exception e){ toast("No se pudo abrir el instalador. Inténtalo desde Perfil > Buscar actualización."); }
+    }
+
+    // ---------- PERFIL ----------
+    void showProfile(){
+        content.removeAllViews();
+        ScrollView sv=new ScrollView(this);
+        LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(18),dp(8),dp(18),dp(30)); sv.addView(col); content.addView(sv);
+        col.addView(header("Perfil"));
+        LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(round(PANEL,18)); card.setPadding(dp(18),dp(16),dp(18),dp(16));
+        card.addView(tv("👤 "+client.user,20,TXT,true));
+        card.addView(tv("Servidor: "+client.server,13,MUT,false));
+        if(account!=null){
+            if(!account.status.isEmpty())card.addView(tv("Estado: "+account.status,14,TXT,false));
+            if(!account.expDate.isEmpty())card.addView(tv("Renueva: "+account.expDate,14,TXT,false));
+            if(!account.maxConn.isEmpty())card.addView(tv("Conexiones: "+account.activeConn+" / "+account.maxConn,14,TXT,false));
+        }
+        card.addView(tv("📺 "+live.size()+" canales · 🎬 "+movies.size()+" películas · 🍿 "+series.size()+" series",14,MUT,false));
+        card.addView(tv("❤️ "+favoriteItems().size()+" favoritos",14,MUT,false));
+        col.addView(card);
+        Button favs=btn("❤️ Ver favoritos",false);
+        favs.setOnClickListener(v->showFavorites());
+        Button pin=btn(store.hasPin()?"🔒 Cambiar PIN parental":"🔒 Crear PIN parental",false);
+        pin.setOnClickListener(v->pinDialog());
+        Button reload=btn("🔄 Actualizar contenido",false);
+        reload.setOnClickListener(v->refreshCatalog(true));
+        Button upd=btn("⬆️ Buscar actualización de la app",false);
+        upd.setOnClickListener(v->checkUpdate(true));
+        Button logout=btn("Salir de la cuenta",true);
+        logout.setOnClickListener(v->logout());
+        for(Button b:new Button[]{favs,pin,reload,upd,logout}){
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.topMargin=dp(12); col.addView(b,p);
+        }
+        TextView ver=tv("Vicro TV "+Updater.currentVersionName(this)+" · Entretenimiento sin límites · ExoPlayer Media3 + respaldo VLC",12,MUT,false);
+        ver.setGravity(Gravity.CENTER); ver.setPadding(0,dp(20),0,0); col.addView(ver);
+    }
+    /** Favoritos de todo tipo (vivo, peliculas y series), no solo TV. */
+    void showFavorites(){
+        FrameLayout o=overlay();
+        LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+        o.addView(col);
+        LinearLayout top=new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL); top.setPadding(dp(12),dp(12),dp(12),dp(8));
+        Button back=btn("←",false); back.setOnClickListener(v->{ closeOverlay(); selectTab(tab); });
+        top.addView(back); top.addView(tv("  ❤️ Mis favoritos",19,TXT,true));
+        col.addView(top);
+        List<Models.Item> favs=favoriteItems();
+        if(favs.isEmpty()){
+            TextView e=tv("Todavía no tienes favoritos. Toca el 🤍 en un canal, película o serie.",15,MUT,false);
+            e.setPadding(dp(18),dp(24),dp(18),dp(24)); col.addView(e);
+        } else {
+            GridView rv=new GridView(this); setupPosterGrid(rv);
+            rv.setNumColumns(landscape()||isTv()?6:3);
+            rv.setPadding(dp(8),0,dp(8),dp(8));
+            rv.setAdapter(new PosterAdapter(new ArrayList<>(favs),false));
+            col.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
+        }
+    }
+    void logout(){
+        saveProgress();
+        try{ player.stop(); }catch(Throwable ignored){}
+        nowPlaying=null; nowUrl=""; lastChannel=null; account=null;
+        catalogCache.clearCurrent(); ImageLoader.get(this).clearAll();
+        client.clearCredentials();
+        store.clearSession(); // servidor/usuario/clave recordados fuera
+        live.clear(); movies.clear(); series.clear();
+        liveCats.clear(); movieCats.clear(); seriesCats.clear();
+        loadGeneration++; liveByCat.clear(); movieByCat.clear(); seriesByCat.clear(); loadingCats.clear();
+        liveCat="all"; gridCatMovie="all"; gridCatSeries="all"; gridQuery=""; liveQuery=""; liveFavOnly=false;
+        liveGroup="all"; movieGroup="all"; seriesGroup="all";
+        pinUnlocked=false; tab="home";
+        View o=rootFrame.findViewWithTag("overlay");
+        if(o!=null) rootFrame.removeView(o);
+        showLogin(null);
+    }
+    EditText pinInput(String hint){
+        EditText e=input(hint,true);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        return e;
+    }
+    /** Pide el PIN parental (protege el Perfil: cuenta, ajustes y salir). */
+    void pinPrompt(Runnable onOk){
+        EditText e=pinInput("PIN parental de 4 números");
+        new AlertDialog.Builder(this).setTitle("🔒 PIN parental").setView(e)
+            .setPositiveButton("Entrar",(d,w)->{
+                if(store.checkPin(e.getText().toString().trim())){ pinUnlocked=true; onOk.run(); }
+                else toast("PIN incorrecto");
+            }).setNegativeButton("Cancelar",null).show();
+    }
+    void pinDialog(){
+        if(store.hasPin() && !pinUnlocked){ pinPrompt(this::pinDialog); return; }
+        EditText e=pinInput("PIN nuevo de 4 números");
+        new AlertDialog.Builder(this).setTitle("PIN parental").setView(e)
+            .setPositiveButton("Guardar",(d,w)->{
+                String pin=e.getText().toString().trim();
+                if(pin.matches("\\d{4}")){ store.setPin(pin); pinUnlocked=true; toast("PIN guardado"); showProfile(); }
+                else toast("El PIN debe tener 4 números");
+            }).setNegativeButton("Cancelar",null).show();
+    }
+
+    @Override public void onBackPressed(){
+        if(rootFrame.findViewWithTag("playError")!=null){ removePlayError(); return; }
+        View o=rootFrame.findViewWithTag("overlay");
+        if(o!=null){ saveProgress(); returnFromOverlay(); return; }
+        if(inShell && !"home".equals(tab)){ selectTab("home"); return; }
+        super.onBackPressed();
+    }
+
+    // ---------- ADAPTADORES ----------
+    View posterCard(Models.Item it,boolean row){
+        View card=createPosterCard(row);
+        bindPosterCard(card,it,row);
+        return card;
+    }
+    View createPosterCard(boolean row){
+        LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(focusBg(PANEL,14)); card.setPadding(dp(6),dp(6),dp(6),dp(8));
+        card.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS); // corazón D-pad
+        FrameLayout imgBox=new FrameLayout(this);
+        ImageView img=new ImageView(this); img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        img.setClickable(false); img.setFocusable(false);
+        img.setBackground(round(PANEL2,10));
+        imgBox.addView(img,new FrameLayout.LayoutParams(-1,-1));
+        Button fav=new Button(this); fav.setTextSize(13); fav.setBackground(focusBg(0xAA070B16,20));
+        fav.setPadding(dp(4),0,dp(4),0);
+        fav.setFocusable(true); fav.setFocusableInTouchMode(false); fav.setClickable(true);
+        fav.setContentDescription("Favorito");
+        FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(dp(38),dp(38),Gravity.TOP|Gravity.END);
+        fp.setMargins(0,dp(4),dp(4),0); imgBox.addView(fav,fp);
+        card.addView(imgBox,new LinearLayout.LayoutParams(-1,dp(row?140:150)));
+        TextView name=tv("",13,TXT,true); name.setClickable(false); name.setFocusable(false); name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END); name.setPadding(dp(4),dp(6),dp(4),0);
+        card.addView(name);
+        TextView meta=tv("",11,MUT,false); meta.setClickable(false); meta.setFocusable(false);
+        meta.setPadding(dp(4),0,dp(4),0); card.addView(meta);
+        card.setTag(new Object[]{img,fav,name,meta});
+        return card;
+    }
+    void bindPosterCard(View card,Models.Item it){ bindPosterCard(card,it,false); }
+    void bindPosterCard(View card,Models.Item it,boolean row){
+        Object[] h=(Object[])card.getTag();
+        ImageView img=(ImageView)h[0]; Button fav=(Button)h[1];
+        TextView name=(TextView)h[2], meta=(TextView)h[3];
+        fav.setText(store.isFav(it)?"❤️":"🤍");
+        fav.setOnClickListener(v->{ boolean n=store.toggleFav(it); fav.setText(n?"❤️":"🤍");
+            toast(n?"❤️ Añadido a favoritos":"Quitado de favoritos"); });
+        name.setText(it.name);
+        String kind="live".equals(it.type)?"📺 En vivo":"movie".equals(it.type)?"🎬 Película"
+            :"episode".equals(it.type)?"🍿 Episodio":"🍿 Serie";
+        meta.setText(kind+(it.rating==null||it.rating.isEmpty()?"":"  ⭐"+it.rating));
+        ImageLoader.get(this).load(it.icon,img,dp(192),dp(240));
+        // v2.9 UN SOLO camino: en grilla (row=false) la tarjeta NO es clicable,
+        // abre solo GridView.onItemClick. En filas de Inicio (row=true, sin
+        // AdapterView) la tarjeta es el único camino. Corazón = solo favorito.
+        if(row){
+            card.setClickable(true); card.setFocusable(true);
+            card.setOnClickListener(v->openItem(it));
+        } else {
+            card.setClickable(false); card.setFocusable(true);
+            card.setOnClickListener(null);
+        }
+    }
+    class PosterAdapter extends BaseAdapter {
+        final List<Models.Item> items; final boolean row;
+        PosterAdapter(List<Models.Item> items,boolean row){ this.items=new ArrayList<>(items); this.row=row; }
+        public int getCount(){ return items.size(); }
+        public Object getItem(int p){ return items.get(p); }
+        public long getItemId(int p){ return p; }
+        public View getView(int p,View convert,ViewGroup parent){
+            View card=convert!=null?convert:createPosterCard(row); // recicla, no crea vistas sin parar
+            bindPosterCard(card,items.get(p),row);
+            card.setLayoutParams(new GridView.LayoutParams(-1,dp(215)));
+            return card;
+        }
+    }
+    class ChannelAdapter extends BaseAdapter {
+        final List<Models.Item> items;
+        ChannelAdapter(List<Models.Item> items){ this.items=items; }
+        public int getCount(){ return items.size(); }
+        public Object getItem(int p){ return items.get(p); }
+        public long getItemId(int p){ return p; }
+        public View getView(int p,View convert,ViewGroup parent){
+            Models.Item it=items.get(p);
+            LinearLayout rowL; Object[] h;
+            if(convert!=null && convert.getTag() instanceof Object[]){
+                rowL=(LinearLayout)convert; h=(Object[])rowL.getTag(); // recicla la fila
+            } else {
+                rowL=new LinearLayout(MainActivity.this); rowL.setOrientation(LinearLayout.HORIZONTAL);
+                rowL.setGravity(Gravity.CENTER_VERTICAL);
+                rowL.setPadding(dp(10),dp(8),dp(10),dp(8));
+                rowL.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS); // corazón D-pad
+                TextView num=tv("",14,ORANGE2,true); num.setClickable(false); num.setFocusable(false); num.setGravity(Gravity.CENTER);
+                rowL.addView(num,new LinearLayout.LayoutParams(dp(44),-2));
+                ImageView img=new ImageView(MainActivity.this);
+                img.setClickable(false); img.setFocusable(false);
+                img.setScaleType(ImageView.ScaleType.FIT_CENTER); img.setBackground(round(PANEL2,8));
+                rowL.addView(img,new LinearLayout.LayoutParams(dp(56),dp(42)));
+                TextView name=tv("",15,TXT,false); name.setClickable(false); name.setFocusable(false);
+                name.setMaxLines(2); name.setPadding(dp(12),0,dp(8),0);
+                rowL.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+                Button fav=new Button(MainActivity.this);
+                fav.setBackground(focusBg(Color.TRANSPARENT,12));
+                fav.setFocusable(true); fav.setFocusableInTouchMode(false); fav.setClickable(true);
+                fav.setContentDescription("Favorito");
+                rowL.addView(fav,new LinearLayout.LayoutParams(dp(48),dp(48)));
+                h=new Object[]{num,img,name,fav};
+                rowL.setTag(h);
+            }
+            boolean playing=nowPlaying!=null&&"live".equals(nowPlaying.type)&&nowPlaying.id!=null&&nowPlaying.id.equals(it.id);
+            rowL.setBackground(focusBg(playing?PANEL2:PANEL,12));
+            ((TextView)h[0]).setText(String.valueOf(it.num>0?it.num:p+1));
+            TextView name=(TextView)h[2];
+            name.setText((playing?"▶ ":"")+it.name);
+            name.setTextColor(playing?ORANGE2:TXT);
+            Button fav=(Button)h[3];
+            fav.setText(store.isFav(it)?"❤️":"🤍");
+            fav.setOnClickListener(v->{ boolean n=store.toggleFav(it); fav.setText(n?"❤️":"🤍");
+                toast(n?"❤️ Añadido a favoritos":"Quitado de favoritos"); });
+            ImageLoader.get(MainActivity.this).load(it.icon,(ImageView)h[1],dp(112),dp(84));
+            // v2.9 UN SOLO camino: la fila NO es clicable; abre solo
+            // ListView.onItemClick. Corazón = solo favorito.
+            rowL.setClickable(false); rowL.setFocusable(true);
+            rowL.setOnClickListener(null);
+            rowL.setLayoutParams(new AbsListView.LayoutParams(-1,-2));
+            return rowL;
+        }
+    }
+}

@@ -1,0 +1,9 @@
+<resources>
+    <!-- Vicro TV 2.2: fondo cine oscuro desde el primer frame (sin destello blanco antes del splash). -->
+    <style name="Theme.VicroTV" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#05070F</item>
+        <item name="android:statusBarColor">#05070F</item>
+        <item name="android:navigationBarColor">#04060E</item>
+        <item name="android:colorAccent">#FF8A00</item>
+    </style>
+</resources>
