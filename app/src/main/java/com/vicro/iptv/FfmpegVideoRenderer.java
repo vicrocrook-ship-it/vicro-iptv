@@ -20,9 +20,8 @@ import java.nio.ByteBuffer;
  * v2.9: decodificador de VIDEO por software (FFmpeg) como ÚLTIMO respaldo.
  * Va DESPUÉS de MediaCodec y de la extensión de audio: si el equipo decodifica
  * por hardware, manda el hardware y esto ni se usa. Solo entra cuando el
- * celular no puede (ej. Caracol MPEG-2 720x480 en el Motorola: pantalla negra
- * con audio MP2 sonando). Códecs en la .so FFmpeg ya incluida (la misma del
- * audio, sin tocarla): mpeg2video, mpeg4, wmv3, hevc, h264.
+ * dispositivo no ofrece decodificador compatible. La biblioteca propia de
+ * vídeo compila MPEG-1/2; otros códecs quedan a cargo de MediaCodec.
  * Automático, sin seleccionar nada. Sin precarga: una sola conexión.
  */
 public class FfmpegVideoRenderer extends DecoderVideoRenderer {
@@ -118,7 +117,7 @@ public class FfmpegVideoRenderer extends DecoderVideoRenderer {
                 if (data == null || data.remaining() == 0) {
                     output.shouldBeSkipped = true; output.timeUs = input.timeUs; return null;
                 }
-                r = NativeVideo.decode(ctx, data, data.remaining(), input.timeUs, meta);
+                // Respeta la posición actual: JNI obtiene la dirección base del buffer directo.\n                ByteBuffer packet = data.slice();\n                r = NativeVideo.decode(ctx, packet, packet.remaining(), input.timeUs, meta);
                 if (r < 0) return new DecoderException("FFmpeg no pudo decodificar el cuadro");
                 if (r == 0) { // necesita más paquetes (reorden B): cuadro saltado, sigue
                     output.shouldBeSkipped = true; output.timeUs = input.timeUs; return null;
@@ -139,7 +138,7 @@ public class FfmpegVideoRenderer extends DecoderVideoRenderer {
         }
     }
 
-    /** JNI propio enlazado a la misma libffmpegJNI.so del audio (sin tocarla). */
+    /** JNI propio enlazado a libvicro_video.so; audio mantiene su biblioteca independiente. */
     static class NativeVideo {
         private static boolean loaded, tried;
         static synchronized boolean available() {
