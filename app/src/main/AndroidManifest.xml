@@ -6,7 +6,7 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <queries><package android:name="org.videolan.vlc" /></queries>
-    <application android:label="Vicro TV" android:icon="@drawable/ic_launcher"
+    <application android:label="${appLabel}" android:icon="@drawable/ic_launcher"
         android:theme="@style/Theme.VicroTV"
         android:usesCleartextTraffic="true" android:hardwareAccelerated="true"
         android:allowBackup="false">
