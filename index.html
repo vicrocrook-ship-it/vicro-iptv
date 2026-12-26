@@ -63,6 +63,48 @@ video{flex:1;width:100%;min-height:0;background:#000}
 #perr{display:none;padding:13px 16px;background:#2a1010;color:#ffcdd2;font-size:14.5px;line-height:1.55}
 @media(max-width:760px){nav{width:148px;padding:10px 6px}.cat{font-size:13.5px;padding:10px 8px}.grid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px}#content{padding:13px}header b{display:none}}
 @media(min-width:1500px){.grid{grid-template-columns:repeat(auto-fill,minmax(205px,1fr))}.ch{min-height:155px}.cat{font-size:17px;padding:13px}}
+
+/* Vicro Mobile Refresh: navegación compacta y controles táctiles */
+@media(max-width:600px){
+  body{min-height:100svh}
+  #app{height:100svh}
+  header{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:9px;padding:10px 12px}
+  header b{display:block;font-size:18px}
+  #search{grid-column:1/-1;grid-row:2;width:100%;max-width:none;padding:12px 14px;border-radius:14px}
+  .hbtn{padding:10px 12px}
+  main{flex-direction:column;min-height:0}
+  nav{order:2;width:100%;flex:none;display:flex;align-items:center;gap:7px;padding:9px 10px calc(9px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid var(--line);overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;background:rgba(13,17,27,.97)}
+  nav::-webkit-scrollbar{display:none}
+  nav h3{display:none}
+  .cat{display:inline-flex;align-items:center;justify-content:center;width:auto;flex:none;padding:10px 13px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:13px}
+  .cat.on{border-color:rgba(255,179,0,.55);background:linear-gradient(135deg,rgba(255,179,0,.25),rgba(255,87,34,.2))}
+  #content{order:1;flex:1;min-height:0;padding:15px 12px 20px;overscroll-behavior:contain}
+  #content h2{font-size:20px}
+  #count{margin-bottom:13px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .ch{min-height:116px;padding:12px;border-radius:14px;gap:7px}
+  .ch img,.noimg{width:44px;height:44px}
+  .ch .name{font-size:13.5px}
+  .ch .grp{font-size:11.5px}
+  .fav{top:3px;right:3px;padding:7px;font-size:18px}
+  #player{height:100svh}
+  #pbar{padding:calc(10px + env(safe-area-inset-top)) 10px 10px;gap:8px}
+  #pbar b{font-size:14px}
+  #pfull{font-size:12px;padding:9px}
+  #epg{padding:10px 12px calc(10px + env(safe-area-inset-bottom));font-size:12.5px}
+}
+@media(min-width:390px) and (max-width:600px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:360px){
+  header{grid-template-columns:34px minmax(0,1fr) auto;padding:8px}
+  header .mark{width:34px;height:34px}
+  header b{font-size:16px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ch{min-height:108px;padding:9px}
+  .cat{padding:9px 11px}
+}
+
 </style>
 </head>
 <body>
