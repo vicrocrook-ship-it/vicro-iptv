@@ -821,41 +821,49 @@ public class MainActivity extends Activity {
         page.addView(sv,new FrameLayout.LayoutParams(-1,-1));
 
         // Tarjeta central tipo cine: panel oscuro translúcido, borde ámbar fino.
-        LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
-        card.setGravity(Gravity.CENTER_HORIZONTAL);
-        card.setPadding(dp(28),dp(20),dp(28),dp(18));
+        // Etapa C TV Box: login horizontal en dos columnas (marca |
+        // formulario), mas bajo y proporcionado a 720p/1080p. Vertical igual.
+        boolean tvLogin=landscape();
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(tvLogin?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+        card.setGravity(tvLogin?Gravity.CENTER_VERTICAL:Gravity.CENTER_HORIZONTAL);
+        card.setPadding(dp(tvLogin?24:28),dp(tvLogin?16:20),dp(tvLogin?24:28),dp(tvLogin?14:18));
+        card.setTag(tvLogin?"loginCardTv":"loginCard");
+        LinearLayout brandCol=new LinearLayout(this); brandCol.setOrientation(LinearLayout.VERTICAL);
+        brandCol.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout formCol=new LinearLayout(this); formCol.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable cardBg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             new int[]{0xF216203A,0xF20A0F1E});
         cardBg.setCornerRadius(dp(28));
         cardBg.setStroke(Math.max(1,dp(1)),0x665B78FF);
         card.setBackground(cardBg);
         card.setElevation(dp(12));
-        int w=Math.min(dp(520),getResources().getDisplayMetrics().widthPixels-dp(40));
+        int w=Math.min(dp(tvLogin?780:520),getResources().getDisplayMetrics().widthPixels-dp(40));
         LinearLayout.LayoutParams cardLp=new LinearLayout.LayoutParams(w,LinearLayout.LayoutParams.WRAP_CONTENT);
         cardLp.gravity=Gravity.CENTER_HORIZONTAL;
         outer.addView(card,cardLp);
 
         ImageView logo=logoImage();
-        int logoSize=dp(landscape()?76:92);
+        int logoSize=dp(tvLogin?60:92);
         LinearLayout.LayoutParams logoLp=new LinearLayout.LayoutParams(logoSize,logoSize);
         logoLp.gravity=Gravity.CENTER_HORIZONTAL;
-        card.addView(logo,logoLp);
-        TextView name=tv("Vicro TV",34,TXT,true); name.setGravity(Gravity.CENTER);
-        name.setLetterSpacing(0.01f); name.setPadding(0,dp(10),0,0); card.addView(name);
+        brandCol.addView(logo,logoLp);
+        TextView name=tv("Vicro TV",tvLogin?26:34,TXT,true); name.setGravity(Gravity.CENTER);
+        name.setLetterSpacing(0.01f); name.setPadding(0,dp(8),0,0); brandCol.addView(name);
         TextView slogan=tv("Entretenimiento sin límites",15,ORANGE2,true);
         slogan.setGravity(Gravity.CENTER); slogan.setLetterSpacing(0.05f);
-        slogan.setPadding(0,dp(4),0,0); card.addView(slogan);
+        slogan.setPadding(0,dp(4),0,0); brandCol.addView(slogan);
         View line=new View(this); line.setBackground(grad());
         LinearLayout.LayoutParams lineLp=new LinearLayout.LayoutParams(dp(56),dp(3));
         lineLp.gravity=Gravity.CENTER_HORIZONTAL; lineLp.topMargin=dp(10);
-        card.addView(line,lineLp);
+        brandCol.addView(line,lineLp);
         TextView sub=tv("Tu entretenimiento, en un solo lugar.",14,MUT,false);
         sub.setGravity(Gravity.CENTER); sub.setLineSpacing(0,1.15f);
-        sub.setPadding(dp(4),dp(8),dp(4),dp(10)); card.addView(sub);
+        sub.setPadding(dp(4),dp(8),dp(4),dp(10)); brandCol.addView(sub);
         TextView section=tv("INICIA SESIÓN",12,ORANGE2,true);
         section.setLetterSpacing(0.16f); section.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams sectionLp=new LinearLayout.LayoutParams(-1,-2);
-        sectionLp.topMargin=dp(4); sectionLp.bottomMargin=dp(10); card.addView(section,sectionLp);
+        sectionLp.topMargin=dp(4); sectionLp.bottomMargin=dp(10); formCol.addView(section,sectionLp);
 
         EditText srv=loginInput("Servidor  ej: http://tu-servidor:80",false);
         EditText usr=loginInput("Usuario",false);
@@ -930,21 +938,26 @@ public class MainActivity extends Activity {
         View[] fields={srv,usr,passRow};
         for(int i=0;i<fields.length;i++){
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,dp(52));
+                LinearLayout.LayoutParams.MATCH_PARENT,dp(tvLogin?46:52));
             if(i>0)p.topMargin=dp(10);
-            card.addView(fields[i],p);
+            formCol.addView(fields[i],p);
         }
         LinearLayout.LayoutParams remLp=new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT);
-        remLp.topMargin=dp(8); card.addView(remUser,remLp);
+        remLp.topMargin=dp(8); formCol.addView(remUser,remLp);
         LinearLayout.LayoutParams rem2Lp=new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT);
-        card.addView(remPass,rem2Lp);
+        formCol.addView(remPass,rem2Lp);
         LinearLayout.LayoutParams enterLp=new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,dp(54));
-        enterLp.topMargin=dp(12); card.addView(enter,enterLp);
-        card.addView(err,new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,dp(tvLogin?48:54));
+        enterLp.topMargin=dp(12); formCol.addView(enter,enterLp);
+        formCol.addView(err,new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));
+        if(tvLogin){
+            card.addView(brandCol,new LinearLayout.LayoutParams(0,-2,38));
+            LinearLayout.LayoutParams fc=new LinearLayout.LayoutParams(0,-2,62);
+            fc.leftMargin=dp(24); card.addView(formCol,fc);
+        } else { card.addView(brandCol); card.addView(formCol); }
 
         TextView footer=tv("Vicro TV "+Updater.currentVersionName(this),12,MUT,false); footer.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams footerLp=new LinearLayout.LayoutParams(
@@ -965,19 +978,48 @@ public class MainActivity extends Activity {
     void showShell(){
         inShell=true; showSystemUi();
         clearRoot();
-        LinearLayout shell=new LinearLayout(this); shell.setOrientation(LinearLayout.VERTICAL);
+        // Etapa C TV Box: en horizontal, riel lateral izquierdo tipo
+        // referencia TV (solo layout, marca/codigo propios); en vertical
+        // se conserva la barra inferior. Mismos tabs, clics y D-pad.
+        boolean rail=landscape();
+        LinearLayout shell=new LinearLayout(this);
+        shell.setOrientation(rail?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
         content=new FrameLayout(this);
-        shell.addView(content,new LinearLayout.LayoutParams(-1,0,1));
-        bottomNav=new LinearLayout(this); bottomNav.setOrientation(LinearLayout.HORIZONTAL);
-        bottomNav.setBackgroundColor(0xFF0A0F1E); bottomNav.setPadding(dp(4),dp(6),dp(4),dp(6));
+        bottomNav=new LinearLayout(this);
+        bottomNav.setOrientation(rail?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+        bottomNav.setBackgroundColor(0xFF0A0F1E);
+        bottomNav.setTag(rail?"sideRail":"bottomNav");
+        if(rail){
+            bottomNav.setPadding(dp(14),dp(22),dp(14),dp(18));
+            ImageView railLogo=logoImage();
+            LinearLayout.LayoutParams rl=new LinearLayout.LayoutParams(dp(44),dp(44));
+            rl.leftMargin=dp(6); bottomNav.addView(railLogo,rl);
+            TextView railName=tv("Vicro TV",19,TXT,true);
+            railName.setPadding(dp(6),dp(8),0,dp(2)); bottomNav.addView(railName);
+            TextView railSlogan=tv("Entretenimiento\nsin límites",11,ORANGE2,true);
+            railSlogan.setPadding(dp(6),0,0,dp(20)); bottomNav.addView(railSlogan);
+        } else bottomNav.setPadding(dp(4),dp(6),dp(4),dp(6));
         String[][] tabs={{"home","🏠\nInicio"},{"live","📺\nTV en vivo"},{"movie","🎬\nPelículas"},{"series","🍿\nSeries"},{"profile","👤\nPerfil"}};
         for(String[] t:tabs){
-            Button b=new Button(this); b.setText(t[1]); b.setAllCaps(false); b.setTextSize(12);
+            Button b=new Button(this);
+            b.setText(rail?t[1].replace("\n","  "):t[1]);
+            b.setAllCaps(false); b.setTextSize(rail?15:12);
             b.setTag(t[0]); b.setBackgroundColor(Color.TRANSPARENT); b.setFocusable(true);
             b.setOnClickListener(v->selectTab(t[0]));
-            bottomNav.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+            if(rail){
+                b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+                b.setPadding(dp(14),0,dp(8),0);
+                LinearLayout.LayoutParams bl=new LinearLayout.LayoutParams(-1,dp(52));
+                bl.bottomMargin=dp(6); bottomNav.addView(b,bl);
+            } else bottomNav.addView(b,new LinearLayout.LayoutParams(0,-2,1));
         }
-        shell.addView(bottomNav);
+        if(rail){
+            shell.addView(bottomNav,new LinearLayout.LayoutParams(dp(176),-1));
+            shell.addView(content,new LinearLayout.LayoutParams(0,-1,1));
+        } else {
+            shell.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+            shell.addView(bottomNav);
+        }
         rootFrame.addView(shell);
         raiseSplash();
         paintNav();
@@ -987,6 +1029,7 @@ public class MainActivity extends Activity {
     void paintNav(){
         if(bottomNav==null)return;
         for(int i=0;i<bottomNav.getChildCount();i++){
+            if(!(bottomNav.getChildAt(i) instanceof Button)) continue; // logo/nombre del riel
             Button b=(Button)bottomNav.getChildAt(i);
             boolean sel=tab.equals(b.getTag());
             b.setTextColor(sel?ORANGE2:MUT);
@@ -1272,7 +1315,7 @@ public class MainActivity extends Activity {
             over.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{Color.TRANSPARENT,0xE6070B16}));
             over.addView(tv("DESTACADO",11,ORANGE2,true));
-            TextView ht=tv(hero.name,26,TXT,true); ht.setMaxLines(2); over.addView(ht);
+            TextView ht=tv(hero.name,landscape()?22:26,TXT,true); ht.setMaxLines(2); over.addView(ht);
             if(!hero.genre.isEmpty()||!hero.year.isEmpty())
                 over.addView(tv((hero.year+"  "+hero.genre).trim(),13,MUT,false));
             Button play=btn("▶  Ver ahora",true);
@@ -1290,7 +1333,7 @@ public class MainActivity extends Activity {
             heroBox.setOnLongClickListener(v->{ toggleFavFromFocus(v,hero); return true; });
             heroBox.setOnClickListener(v->openItem(hero));
             heroBox.addView(over,new FrameLayout.LayoutParams(-1,-1));
-            col.addView(heroBox,new LinearLayout.LayoutParams(-1,dp(landscape()?260:340)));
+            col.addView(heroBox,new LinearLayout.LayoutParams(-1,dp(landscape()?196:340))); // Etapa C: hero bajo, filas visibles
         }
         // Seguir viendo
         List<Store.Hist> hist=store.history();
@@ -1318,13 +1361,14 @@ public class MainActivity extends Activity {
         return out;
     }
     void addRow(LinearLayout col,String title,List<Models.Item> items){
-        TextView t=tv(title,18,TXT,true); t.setPadding(dp(16),dp(18),dp(16),dp(8)); col.addView(t);
+        boolean tv=landscape(); // Etapa C: filas proporcionadas a TV
+        TextView t=tv(title,tv?16:18,TXT,true); t.setPadding(dp(16),dp(tv?12:18),dp(16),dp(6)); col.addView(t);
         HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false); hsv.setFocusable(false);
         LinearLayout rowL=new LinearLayout(this); rowL.setOrientation(LinearLayout.HORIZONTAL);
         rowL.setPadding(dp(12),0,dp(12),0);
-        for(Models.Item it:items) rowL.addView(posterCard(it,true),new LinearLayout.LayoutParams(dp(128),dp(205)));
+        for(Models.Item it:items) rowL.addView(posterCard(it,true),new LinearLayout.LayoutParams(dp(tv?112:128),dp(tv?178:205)));
         hsv.addView(rowL);
-        col.addView(hsv,new LinearLayout.LayoutParams(-1,dp(212)));
+        col.addView(hsv,new LinearLayout.LayoutParams(-1,dp(tv?186:212)));
     }
 
     // ---------- TV EN VIVO ----------

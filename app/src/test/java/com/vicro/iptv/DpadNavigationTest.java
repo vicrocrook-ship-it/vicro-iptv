@@ -593,4 +593,38 @@ public class DpadNavigationTest {
         }
         return null;
     }
+
+    @Test public void etapaCSideRailLoginTvAndHomeHero() {
+        MainActivity a = activity(); // landscape television 1920x1080
+        // Login TV: tarjeta dos columnas, foco D-pad sigue vivo
+        assertNotNull("login TV sin tarjeta dos columnas",
+            a.rootFrame.findViewWithTag("loginCardTv"));
+        key(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertNotNull("login TV sin foco", focused(a.rootFrame));
+        // Shell: riel lateral izquierdo, contenido a la derecha
+        a.showShell(); idle(a);
+        View rail = a.rootFrame.findViewWithTag("sideRail");
+        assertNotNull("sin riel lateral en horizontal", rail);
+        assertNull("barra inferior no debe existir en horizontal",
+            a.rootFrame.findViewWithTag("bottomNav"));
+        a.rootFrame.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        a.rootFrame.layout(0, 0, 1920, 1080); idle(a);
+        assertTrue("riel sin ancho", rail.getWidth() > 0);
+        assertTrue("contenido no esta a la derecha del riel",
+            a.content.getLeft() >= rail.getRight() - 1);
+        assertTrue("contenido aplastado", a.content.getWidth() > 1000);
+        // Tabs del riel focusables y seleccionables con OK
+        Button live = null;
+        for (int i = 0; i < ((ViewGroup) rail).getChildCount(); i++) {
+            View c = ((ViewGroup) rail).getChildAt(i);
+            if ("live".equals(c.getTag())) live = (Button) c;
+        }
+        assertNotNull(live); assertTrue(live.isFocusable());
+        // Inicio: hero bajo (196dp) no tapa las filas
+        a.movies.add(item("c1", "movie"));
+        a.selectTab("home"); idle(a);
+        assertEquals("home", a.tab);
+        assertNotNull("inicio sin foco tras riel", focused(a.rootFrame));
+    }
 }
