@@ -1510,10 +1510,17 @@ public class MainActivity extends Activity {
         rv.setChoiceMode(ListView.CHOICE_MODE_NONE);
         rv.setOnItemClickListener(null);
         left.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
+        // Un solo adaptador reutilizado: setAdapter() en cada refresco
+        // destruye las filas hijas hasta el siguiente layout y el D-pad
+        // no encuentra fila a la que entrar (ec0==null en CI).
+        List<Models.Item> shown=new ArrayList<>();
+        ChannelAdapter channelAdapter=new ChannelAdapter(shown);
+        rv.setAdapter(channelAdapter);
         Runnable refresh=()->{
             String fk=focusKey(getCurrentFocus());
             List<Models.Item> filtered=filterLive();
-            rv.setAdapter(new ChannelAdapter(filtered));
+            shown.clear(); shown.addAll(filtered);
+            channelAdapter.notifyDataSetChanged();
             boolean catLoading=!"all".equals(liveCat)&&loadingCats.containsKey("live:"+liveCat);
             if(!filtered.isEmpty()){
                 state.setVisibility(View.GONE); retry.setVisibility(View.GONE);
