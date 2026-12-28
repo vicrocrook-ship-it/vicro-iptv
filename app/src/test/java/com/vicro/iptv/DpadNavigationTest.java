@@ -841,6 +841,7 @@ public class DpadNavigationTest {
     }
 
     // ---------- Overlay de canales sobre la reproduccion ----------
+    // CI: compartido verde en de9ec4e; exclusivo fallo sin anotacion de test.
     private boolean anyFocusedTag(MainActivity a, String tag) {
         java.util.List<View> all = new ArrayList<>();
         collectFocused(a.rootFrame, all);
