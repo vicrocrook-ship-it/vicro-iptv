@@ -8,6 +8,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.view.ViewGroup;
 import androidx.recyclerview.widget.RecyclerView;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -53,6 +54,21 @@ public class DpadNavigationTest {
     private void idle(MainActivity a) {
         shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS);
     }
+    // ShadowActivity.getCurrentFocus() no refleja el foco real en
+    // Robolectric: se lee isFocused() y se siembra setCurrentFocus()
+    // para el codigo de produccion que lo consulta (overlay/BACK).
+    private View focused(View v) {
+        if (v == null) return null;
+        if (v.isFocused()) return v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View r = focused(g.getChildAt(i));
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
     private void key(MainActivity a, int code) {
         a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
         a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
@@ -73,11 +89,12 @@ public class DpadNavigationTest {
     @Test public void loginHasFocusAndDpadMoves() {
         MainActivity a = activity();
         key(a, KeyEvent.KEYCODE_DPAD_DOWN); // primera tecla crea foco
-        View f = a.getCurrentFocus();
+        View f = focused(a.rootFrame);
         assertNotNull("login sin foco inicial", f);
         assertTrue(f instanceof EditText || f instanceof Button);
+        shadowOf(a).setCurrentFocus(f);
         key(a, KeyEvent.KEYCODE_DPAD_DOWN);
-        assertNotNull(a.getCurrentFocus());
+        assertNotNull(focused(a.rootFrame));
     }
 
     @Test public void gridFocusIsCardNeverHeartAndOkOpensMovie() {
@@ -93,23 +110,26 @@ public class DpadNavigationTest {
         assertTrue(((Button) h[1]).isClickable()); // tactil conservado
         assertTrue(card.requestFocusFromTouch());
         idle(a);
-        assertSame(card, a.getCurrentFocus());
+        assertTrue("tarjeta sin foco", card.isFocused());
+        shadowOf(a).setCurrentFocus(card);
         boolean favBefore = a.store.isFav(items.get(0));
         key(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertNotNull("OK no abrio ficha pelicula",
             a.rootFrame.findViewWithTag("overlay"));
         assertEquals("favorito cambio al abrir", favBefore, a.store.isFav(items.get(0)));
-        View inside = a.getCurrentFocus();
+        View inside = focused(a.rootFrame.findViewWithTag("overlay"));
         assertNotNull("ficha sin foco dentro", inside);
-        assertTrue(a.isDescendant(a.rootFrame.findViewWithTag("overlay"), inside));
         // Trampa: D-pad repetido nunca escapa al fondo
-        for (int i = 0; i < 6; i++) key(a, KeyEvent.KEYCODE_DPAD_UP);
-        assertTrue(a.isDescendant(a.rootFrame.findViewWithTag("overlay"),
-            a.getCurrentFocus()));
+        for (int i = 0; i < 6; i++) {
+            shadowOf(a).setCurrentFocus(focused(a.rootFrame.findViewWithTag("overlay")));
+            key(a, KeyEvent.KEYCODE_DPAD_UP);
+        }
+        assertNotNull(focused(a.rootFrame.findViewWithTag("overlay")));
         // BACK restaura la tarjeta de origen
+        shadowOf(a).setCurrentFocus(focused(a.rootFrame.findViewWithTag("overlay")));
         a.onBackPressed(); idle(a);
         assertNull(a.rootFrame.findViewWithTag("overlay"));
-        assertSame("BACK no restauro foco", card, a.getCurrentFocus());
+        assertTrue("BACK no restauro foco", card.isFocused());
     }
 
     @Test public void okOpensSeriesAndLongOkTogglesFavorite() {
@@ -119,6 +139,7 @@ public class DpadNavigationTest {
         RecyclerView gv = grid(a, items);
         View card = gv.getChildAt(1);
         assertTrue(card.requestFocusFromTouch()); idle(a);
+        shadowOf(a).setCurrentFocus(card);
         boolean before = a.store.isFav(items.get(1));
         assertTrue(card.performLongClick());
         assertEquals(!before, a.store.isFav(items.get(1)));
@@ -142,8 +163,9 @@ public class DpadNavigationTest {
         paint[0].run(); idle(a);
         View chip = chips.getChildAt(1);
         assertTrue(chip.requestFocusFromTouch()); idle(a);
+        shadowOf(a).setCurrentFocus(chip);
         a.lastInputWasKey = true; chip.performClick(); idle(a);
-        View f = a.getCurrentFocus();
+        View f = focused(chips);
         assertNotNull(f);
         assertEquals("chip:2", f.getTag());
     }
@@ -155,13 +177,15 @@ public class DpadNavigationTest {
         RecyclerView gv = grid(a, items);
         View card = gv.getChildAt(2);
         assertTrue(card.requestFocusFromTouch()); idle(a);
+        shadowOf(a).setCurrentFocus(card);
         String key = a.focusKey(card);
         gv.setAdapter(a.new PosterAdapter(new ArrayList<>(items), false));
         gv.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
                    View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY));
         gv.layout(0, 0, 1920, 900);
+        shadowOf(a).setCurrentFocus(null);
         a.lastInputWasKey = true; a.restoreFocusAfterRebuild(key); idle(a);
-        View f = a.getCurrentFocus();
+        View f = focused(gv);
         assertNotNull(f);
         assertEquals(key, a.focusKey(f));
     }
