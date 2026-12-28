@@ -226,4 +226,200 @@ public class DpadNavigationTest {
         pv.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT));
         pv.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD));
     }
+
+    // ---------- Fase 2.1 ----------
+    private Models.Item named(String id, String type) {
+        Models.Item it = item(id, type);
+        it.normName = "titulo " + id;
+        return it;
+    }
+
+    @Test public void okTrapNeverActivatesCoveredView() {
+        MainActivity a = activity();
+        List<Models.Item> items = Arrays.asList(named("t1", "movie"));
+        RecyclerView gv = grid(a, items);
+        View card = gv.getChildAt(0);
+        assertTrue(card.requestFocusFromTouch()); idle(a);
+        shadowOf(a).setCurrentFocus(card);
+        key(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        View overlay = a.rootFrame.findViewWithTag("overlay");
+        assertNotNull(overlay);
+        boolean fav = a.store.isFav(items.get(0));
+        for (int code : new int[]{KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                KeyEvent.KEYCODE_DPAD_CENTER}) {
+            // Foco fuera del overlay (fondo tapado): OK se consume y entra.
+            shadowOf(a).setCurrentFocus(card);
+            assertTrue(a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code)));
+            assertTrue(a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code)));
+            idle(a);
+            assertSame(overlay, a.rootFrame.findViewWithTag("overlay"));
+            assertNotNull("OK no llevo foco al overlay", focused(overlay));
+            assertEquals(fav, a.store.isFav(items.get(0)));
+        }
+        a.onBackPressed(); idle(a);
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+    }
+
+    @Test public void guideFocusInsideAndBackCloses() {
+        MainActivity a = activity();
+        a.live.add(named("g1", "live")); a.live.add(named("g2", "live"));
+        a.showGuide(); idle(a);
+        View overlay = a.rootFrame.findViewWithTag("overlay");
+        assertNotNull(overlay);
+        assertNotNull("guia sin foco dentro", focused(overlay));
+        shadowOf(a).setCurrentFocus(focused(overlay));
+        a.onBackPressed(); idle(a);
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+    }
+
+    @Test public void favoritesFocusInsideAndBackCloses() {
+        MainActivity a = activity();
+        Models.Item it = named("f1", "movie");
+        a.movies.add(it);
+        if (!a.store.isFav(it)) a.store.toggleFav(it);
+        a.showFavorites(); idle(a);
+        View overlay = a.rootFrame.findViewWithTag("overlay");
+        assertNotNull(overlay);
+        assertNotNull("favoritos sin foco dentro", focused(overlay));
+        shadowOf(a).setCurrentFocus(focused(overlay));
+        a.onBackPressed(); idle(a);
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+    }
+
+    @Test public void searchFocusImeFieldFiltersAndBackCloses() {
+        MainActivity a = activity();
+        a.movies.add(named("b1", "movie"));
+        a.showSearch(); idle(a);
+        View overlay = a.rootFrame.findViewWithTag("overlay");
+        assertNotNull(overlay);
+        View f = focused(overlay);
+        assertTrue("buscador no enfoca el campo IME", f instanceof EditText);
+        ((EditText) f).setText("titulo"); idle(a);
+        RecyclerView rv = findRecycler(overlay);
+        assertNotNull(rv);
+        assertNotNull(rv.getAdapter());
+        assertTrue("buscador no filtro", rv.getAdapter().getItemCount() > 0);
+        shadowOf(a).setCurrentFocus(f);
+        a.onBackPressed(); idle(a);
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+    }
+    private RecyclerView findRecycler(View v) {
+        if (v instanceof RecyclerView) return (RecyclerView) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                RecyclerView r = findRecycler(g.getChildAt(i));
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
+
+    @Test public void menuOnCardTogglesFavorite() {
+        MainActivity a = activity();
+        List<Models.Item> items = Arrays.asList(named("me1", "movie"));
+        RecyclerView gv = grid(a, items);
+        View card = gv.getChildAt(0);
+        assertTrue(card.requestFocusFromTouch()); idle(a);
+        shadowOf(a).setCurrentFocus(card);
+        boolean before = a.store.isFav(items.get(0));
+        key(a, KeyEvent.KEYCODE_MENU);
+        assertEquals(!before, a.store.isFav(items.get(0)));
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+    }
+
+    @Test public void realLongOkTogglesFavoriteWithoutOpening() {
+        MainActivity a = activity();
+        List<Models.Item> items = Arrays.asList(named("lo1", "movie"));
+        RecyclerView gv = grid(a, items);
+        View card = gv.getChildAt(0);
+        assertTrue(card.requestFocusFromTouch()); idle(a);
+        shadowOf(a).setCurrentFocus(card);
+        boolean before = a.store.isFav(items.get(0));
+        long t = android.os.SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN,
+            KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        shadowOf(Looper.getMainLooper()).idleFor(700, TimeUnit.MILLISECONDS);
+        a.dispatchKeyEvent(new KeyEvent(t, t + 700, KeyEvent.ACTION_UP,
+            KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        idle(a);
+        assertEquals("long-OK real no alterno favorito", !before, a.store.isFav(items.get(0)));
+        assertNull("long-OK abrio ficha", a.rootFrame.findViewWithTag("overlay"));
+    }
+
+    @Test @Config(qualifiers = "w1920dp-h1080dp-land-finger")
+    public void touchscreenWithoutLeanbackStillNavigates() {
+        MainActivity a = activity();
+        List<Models.Item> items = Arrays.asList(named("ts1", "movie"), named("ts2", "movie"));
+        RecyclerView gv = grid(a, items);
+        View card = gv.getChildAt(0);
+        assertTrue(card.isFocusable());
+        assertTrue(card.requestFocusFromTouch()); idle(a);
+        shadowOf(a).setCurrentFocus(card);
+        key(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertNotNull("OK no abrio sin leanback", a.rootFrame.findViewWithTag("overlay"));
+        a.onBackPressed(); idle(a);
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+    }
+
+    @Test public void playerRepeatIsThrottledShortAndLong() {
+        MainActivity a = activity();
+        VicroPlayerView pv = new VicroPlayerView(a);
+        a.rootFrame.addView(pv, new FrameLayout.LayoutParams(1920, 1080));
+        pv.layout(0, 0, 1920, 1080);
+        // Corta: una pulsacion = un salto
+        pv.dispatchKeyEvent(new KeyEvent(1000, 1000, KeyEvent.ACTION_DOWN,
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, 0));
+        assertEquals(1, pv.seekCountForTest);
+        // Larga: repeticiones cada 50 ms se limitan a 1 cada 400 ms
+        for (int i = 1; i <= 10; i++)
+            pv.dispatchKeyEvent(new KeyEvent(1000, 1000 + i * 50L, KeyEvent.ACTION_DOWN,
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, i));
+        assertEquals("repeticion sin throttle", 2, pv.seekCountForTest);
+        pv.dispatchKeyEvent(new KeyEvent(1000, 1900, KeyEvent.ACTION_DOWN,
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, 11));
+        assertEquals(3, pv.seekCountForTest);
+        assertTrue(pv.controlsAreVisible());
+    }
+
+    @Test public void fullscreenZapSeekBarAndBackToMiniplayer() {
+        MainActivity a = activity();
+        for (int i = 0; i < 3; i++) a.live.add(named("z" + i, "live"));
+        a.openFullscreen(a.live.get(0), "http://127.0.0.1/z0.ts"); idle(a);
+        View overlay = a.rootFrame.findViewWithTag("overlay");
+        assertNotNull("fullscreen no abrio", overlay);
+        assertTrue(a.fullscreenOpen);
+        assertNotNull(focused(overlay));
+        // OK muestra controles del reproductor
+        a.playerView.setControls(false);
+        a.playerView.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,
+            KeyEvent.KEYCODE_DPAD_CENTER));
+        assertTrue(a.playerView.controlsAreVisible());
+        // SeekBar enfocable y controles enfocados no se ocultan
+        android.widget.SeekBar seek = findSeekBar(a.playerView);
+        assertNotNull(seek);
+        assertTrue(seek.isFocusable());
+        // Zapping conserva overlay/guía y cambia canal+título
+        a.zap(1, (FrameLayout) overlay); idle(a);
+        assertEquals("z1", a.nowPlaying.id);
+        View title = overlay.findViewWithTag("fsTitle");
+        assertTrue(((android.widget.TextView) title).getText().toString().contains("Titulo z1"));
+        assertSame(overlay, a.rootFrame.findViewWithTag("overlay"));
+        // BACK vuelve (miniplayer) sin cerrar la actividad
+        shadowOf(a).setCurrentFocus(focused(overlay));
+        a.onBackPressed(); idle(a);
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+        assertFalse(a.fullscreenOpen);
+    }
+    private android.widget.SeekBar findSeekBar(View v) {
+        if (v instanceof android.widget.SeekBar) return (android.widget.SeekBar) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                android.widget.SeekBar r = findSeekBar(g.getChildAt(i));
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
 }

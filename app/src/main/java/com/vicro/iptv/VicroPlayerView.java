@@ -20,6 +20,8 @@ public class VicroPlayerView extends FrameLayout {
     private final TextView time;
     private final SubtitleView subtitleView;
     private boolean seeking=false, controlsVisible=true;
+    private long lastSeekEventTime=0; private int lastSeekKeyCode=0;
+    int seekCountForTest=0;
     private int videoWidth=0, videoHeight=0;
     private float pixelRatio=1f;
     private final android.os.Handler h=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -130,6 +132,18 @@ public class VicroPlayerView extends FrameLayout {
             && player.getDuration()>0
             && player.getDuration()!=androidx.media3.common.C.TIME_UNSET;
     }
+    /** Fase 2.1: mantener la tecla no debe saltar en exceso. La pulsacion
+     *  inicial (repeatCount 0) busca al instante; las repeticiones se
+     *  limitan a una cada 400 ms por tecla. */
+    boolean seekThrottled(KeyEvent event,long deltaMs){
+        long t=event.getEventTime();
+        if(event.getRepeatCount()>0 && event.getKeyCode()==lastSeekKeyCode
+                && t-lastSeekEventTime<400) return false;
+        lastSeekEventTime=t; lastSeekKeyCode=event.getKeyCode();
+        seekCountForTest++;
+        seekBy(deltaMs);
+        return true;
+    }
     void seekBy(long deltaMs){
         if(!isVod()) return;
         long target=Math.max(0,Math.min(player.getDuration()-1000,
@@ -150,15 +164,15 @@ public class VicroPlayerView extends FrameLayout {
                     }
                     break; // visible: OK activa el control enfocado
                 case KeyEvent.KEYCODE_DPAD_LEFT:
-                    if(isVod()){ seekBy(-10000); return true; }
+                    if(isVod()){ seekThrottled(event,-10000); return true; }
                     showControls(); break;
                 case KeyEvent.KEYCODE_DPAD_RIGHT:
-                    if(isVod()){ seekBy(10000); return true; }
+                    if(isVod()){ seekThrottled(event,10000); return true; }
                     showControls(); break;
                 case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
-                    seekBy(30000); return true;
+                    seekThrottled(event,30000); return true;
                 case KeyEvent.KEYCODE_MEDIA_REWIND:
-                    seekBy(-30000); return true;
+                    seekThrottled(event,-30000); return true;
                 case KeyEvent.KEYCODE_DPAD_UP:
                 case KeyEvent.KEYCODE_DPAD_DOWN:
                     showControls(); break;

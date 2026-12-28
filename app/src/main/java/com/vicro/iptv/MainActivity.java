@@ -230,30 +230,37 @@ public class MainActivity extends Activity {
         if(event.getAction()==KeyEvent.ACTION_DOWN) lastInputWasKey=true;
         View overlay=rootFrame==null?null:rootFrame.findViewWithTag("overlay");
         int kc=event.getKeyCode();
+        boolean okKey=kc==KeyEvent.KEYCODE_DPAD_CENTER
+            ||kc==KeyEvent.KEYCODE_ENTER||kc==KeyEvent.KEYCODE_NUMPAD_ENTER;
         boolean navKey=kc==KeyEvent.KEYCODE_DPAD_UP||kc==KeyEvent.KEYCODE_DPAD_DOWN
-            ||kc==KeyEvent.KEYCODE_DPAD_LEFT||kc==KeyEvent.KEYCODE_DPAD_RIGHT
-            ||kc==KeyEvent.KEYCODE_DPAD_CENTER;
+            ||kc==KeyEvent.KEYCODE_DPAD_LEFT||kc==KeyEvent.KEYCODE_DPAD_RIGHT||okKey;
         if(navKey && event.getAction()==KeyEvent.ACTION_DOWN && getCurrentFocus()==null){
             // Box economica sin isTv: la primera tecla del mando crea el foco.
             focusFirst(overlay!=null?overlay:(content!=null?content:rootFrame));
             return true;
         }
-        int code=event.getKeyCode();
-        boolean dpad=code==KeyEvent.KEYCODE_DPAD_UP||code==KeyEvent.KEYCODE_DPAD_DOWN
-            ||code==KeyEvent.KEYCODE_DPAD_LEFT||code==KeyEvent.KEYCODE_DPAD_RIGHT;
-        if(overlay!=null && dpad && event.getAction()==KeyEvent.ACTION_DOWN){
+        boolean dpad=kc==KeyEvent.KEYCODE_DPAD_UP||kc==KeyEvent.KEYCODE_DPAD_DOWN
+            ||kc==KeyEvent.KEYCODE_DPAD_LEFT||kc==KeyEvent.KEYCODE_DPAD_RIGHT;
+        // Fase 2.1: la trampa cubre flechas Y OK (CENTER/ENTER/NUMPAD_ENTER).
+        // Si el foco quedo fuera del overlay, la tecla se consume (DOWN y UP,
+        // para que el UP tampoco active) y el foco entra al overlay: OK nunca
+        // activa una vista tapada. BACK no pasa por aqui: restaura como antes.
+        if(overlay!=null && (dpad||okKey)){
             View before=getCurrentFocus();
             if(before==null || !isDescendant(overlay,before)){
-                focusFirst(overlay);
+                if(event.getAction()==KeyEvent.ACTION_DOWN) focusFirst(overlay);
                 return true;
             }
-            boolean handled=super.dispatchKeyEvent(event);
-            View after=getCurrentFocus();
-            if(after==null || !isDescendant(overlay,after)){
-                before.requestFocus(); // borde del overlay: no escapar al fondo
-                return true;
+            if(dpad && event.getAction()==KeyEvent.ACTION_DOWN){
+                boolean handled=super.dispatchKeyEvent(event);
+                View after=getCurrentFocus();
+                View ov2=rootFrame.findViewWithTag("overlay");
+                if(ov2!=null && (after==null || !isDescendant(ov2,after))){
+                    before.requestFocus(); // borde del overlay: no escapar al fondo
+                    return true;
+                }
+                return handled;
             }
-            return handled;
         }
         return super.dispatchKeyEvent(event);
     }
