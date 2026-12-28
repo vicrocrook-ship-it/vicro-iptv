@@ -714,7 +714,18 @@ public class DpadNavigationTest {
         assertNotNull("sin chip Ecuador", chip);
         assertTrue(chip.requestFocusFromTouch()); idle(a);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals("ec0", downUntilItem(a));
+        String entered = downUntilItem(a);
+        View fdiag = focused(a.rootFrame);
+        android.widget.ListView lvdiag =
+            (android.widget.ListView) a.rootFrame.findViewWithTag("liveList");
+        assertEquals("diag tab=" + a.tab + " focus=" + (fdiag == null ? "null"
+            : fdiag.getClass().getSimpleName() + "/" + fdiag.getTag() + "/"
+              + fdiag.getContentDescription())
+            + " children=" + (lvdiag == null ? -1 : lvdiag.getChildCount())
+            + " child0focusable=" + (lvdiag != null && lvdiag.getChildCount() > 0
+              && lvdiag.getChildAt(0).isFocusable())
+            + " overlay=" + (a.rootFrame.findViewWithTag("overlay") != null),
+            "ec0", entered);
         // Vertical en orden y de vuelta
         press(a, KeyEvent.KEYCODE_DPAD_DOWN); assertEquals("ec1", focusedItemId(a));
         press(a, KeyEvent.KEYCODE_DPAD_DOWN); assertEquals("ec2", focusedItemId(a));
