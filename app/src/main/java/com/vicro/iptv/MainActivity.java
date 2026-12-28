@@ -214,7 +214,7 @@ public class MainActivity extends Activity {
                 View cur=getCurrentFocus();
                 if(cur!=null && cur.isShown()) return;
                 View overlay=rootFrame.findViewWithTag("overlay");
-                View scope=overlay!=null?overlay:content;
+                View scope=overlay!=null?overlay:(content!=null?content:rootFrame);
                 if(key!=null && scope!=null && restoreFocusByKey(scope,key)) return;
                 if(key!=null && bottomNav!=null && restoreFocusByKey(bottomNav,key)) return;
                 if(scope!=null) focusFirst(scope);
@@ -1678,6 +1678,7 @@ public class MainActivity extends Activity {
     /** Volver del fullscreen sin reconstruir TV: el miniplayer recibe la misma vista. */
     void returnFromOverlay(){
         closeOverlay();
+        if(content==null) return; // sin shell (login) no hay pestaña que repintar
         if("live".equals(tab) && content!=null){
             View vb=content.findViewWithTag("liveVideoBox");
             if(vb instanceof ViewGroup){ attachPlayer((ViewGroup)vb); return; }
