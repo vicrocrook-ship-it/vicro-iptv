@@ -177,7 +177,7 @@ public class MainActivity extends Activity {
         if(v==null) return null;
         Object tag=v.getTag();
         if(tag instanceof String && (((String)tag).startsWith("chip:")||isTabTag((String)tag)))
-            return "tag:"+(String)tag;
+            return (String)tag;
         CharSequence cd=v.getContentDescription();
         if(cd!=null && cd.toString().startsWith("item:")) return cd.toString();
         if(v instanceof Button) return "btn:"+((Button)v).getText();
