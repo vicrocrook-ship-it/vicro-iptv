@@ -160,7 +160,7 @@ public class VicroPlayerView extends FrameLayout {
                 case KeyEvent.KEYCODE_ENTER:
                 case KeyEvent.KEYCODE_NUMPAD_ENTER:
                     if(!controlsVisible){
-                        showControls(); playBtn.requestFocus(); return true;
+                        showControls(); focusControl(playBtn); return true;
                     }
                     break; // visible: OK activa el control enfocado
                 case KeyEvent.KEYCODE_DPAD_LEFT:
@@ -171,7 +171,7 @@ public class VicroPlayerView extends FrameLayout {
                     showControls(); break;
                 case KeyEvent.KEYCODE_DPAD_RIGHT:
                     if(playBtn.isFocused() && seek.getVisibility()==VISIBLE){
-                        showControls(); seek.requestFocus(); return true;
+                        showControls(); focusControl(seek); return true;
                     }
                     if(seek.isFocused() || isVod()){ seekThrottled(event,10000); return true; }
                     showControls(); break;
@@ -181,12 +181,12 @@ public class VicroPlayerView extends FrameLayout {
                     seekThrottled(event,-30000); return true;
                 case KeyEvent.KEYCODE_DPAD_UP:
                     showControls();
-                    if(seek.isFocused()){ playBtn.requestFocus(); return true; }
+                    if(seek.isFocused()){ focusControl(playBtn); return true; }
                     break;
                 case KeyEvent.KEYCODE_DPAD_DOWN:
                     showControls();
                     if(playBtn.isFocused() && seek.getVisibility()==VISIBLE){
-                        seek.requestFocus(); return true;
+                        focusControl(seek); return true;
                     }
                     break;
             }
@@ -200,8 +200,9 @@ public class VicroPlayerView extends FrameLayout {
         h.removeCallbacks(hide); h.postDelayed(hide,3500);
     }
     void showControlsAndFocus(){
-        showControls(); playBtn.requestFocus();
+        showControls(); focusControl(playBtn);
     }
+    void focusControl(View v){ if(!v.requestFocus()) v.requestFocusFromTouch(); }
     static String fmt(long ms){
         if(ms<0)ms=0; long s=ms/1000;
         return String.format("%d:%02d:%02d",s/3600,(s%3600)/60,s%60);
