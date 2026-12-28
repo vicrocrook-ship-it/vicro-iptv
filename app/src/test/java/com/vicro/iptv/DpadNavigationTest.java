@@ -742,8 +742,8 @@ public class DpadNavigationTest {
             .append("/").append(v.getTag()).append(" ");
         diagPre.append("] cats=").append(a.liveShowCats)
             .append(" group=").append(a.liveGroup)
-            .append(" shadow=").append(shadowOf(a).getCurrentFocus() == null
-                ? "null" : String.valueOf(shadowOf(a).getCurrentFocus().getTag()));
+            .append(" shadow=").append(a.getCurrentFocus() == null
+                ? "null" : String.valueOf(a.getCurrentFocus().getTag()));
         View chipsPre = a.rootFrame.findViewWithTag("liveChips");
         if (chipsPre instanceof ViewGroup) {
             diagPre.append(" chips=[");
