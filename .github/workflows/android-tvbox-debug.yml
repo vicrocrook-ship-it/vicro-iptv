@@ -1,0 +1,85 @@
+name: Android TV Box Debug APK
+on:
+  push:
+    branches: [vicro-tvbox]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vicro-tvbox-debug
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Android SDK + NDK r26
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;26.3.11579264"
+      - name: Restaurar clave Debug persistente (secretos, nunca en repo)
+        env:
+          TVBOX_DEBUG_KEYSTORE_B64: ${{ secrets.TVBOX_DEBUG_KEYSTORE_B64 }}
+          TVBOX_DEBUG_STORE_PASSWORD: ${{ secrets.TVBOX_DEBUG_STORE_PASSWORD }}
+          TVBOX_DEBUG_KEY_ALIAS: ${{ secrets.TVBOX_DEBUG_KEY_ALIAS }}
+          TVBOX_DEBUG_KEY_PASSWORD: ${{ secrets.TVBOX_DEBUG_KEY_PASSWORD }}
+          TVBOX_DEBUG_CERT_SHA256: ${{ secrets.TVBOX_DEBUG_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          for v in TVBOX_DEBUG_KEYSTORE_B64 TVBOX_DEBUG_STORE_PASSWORD TVBOX_DEBUG_KEY_ALIAS TVBOX_DEBUG_KEY_PASSWORD TVBOX_DEBUG_CERT_SHA256; do
+            [ -n "${!v:-}" ] || { echo "::error::Falta secreto $v"; exit 1; }
+          done
+          printf '%s' "$TVBOX_DEBUG_KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/tvbox-debug.keystore"
+          test -s "$RUNNER_TEMP/tvbox-debug.keystore"
+          chmod 600 "$RUNNER_TEMP/tvbox-debug.keystore"
+          echo "TVBOX_DEBUG_KEYSTORE=$RUNNER_TEMP/tvbox-debug.keystore" >> "$GITHUB_ENV"
+      - name: Verificar wrapper Gradle 8.9
+        run: |
+          chmod +x gradlew
+          ./gradlew --version
+      - name: Código fuente FFmpeg 6.0 (oficial, tag n6.0)
+        run: |
+          git clone --depth 1 --branch n6.0 https://git.ffmpeg.org/ffmpeg.git /tmp/ffmpeg-6.0
+          git -C /tmp/ffmpeg-6.0 rev-parse HEAD
+          test -f /tmp/ffmpeg-6.0/libavcodec/avcodec.h
+      - name: Compilar FFmpeg MPEG-1/2 real + libvicro_video.so (arm64 + armv7)
+        env:
+          FFSRC: /tmp/ffmpeg-6.0
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/26.3.11579264
+        run: bash native/build-native.sh
+      - name: APK DEBUG TV Box (firma persistente)
+        env:
+          TVBOX_DEBUG_STORE_PASSWORD: ${{ secrets.TVBOX_DEBUG_STORE_PASSWORD }}
+          TVBOX_DEBUG_KEY_ALIAS: ${{ secrets.TVBOX_DEBUG_KEY_ALIAS }}
+          TVBOX_DEBUG_KEY_PASSWORD: ${{ secrets.TVBOX_DEBUG_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleDebug --stacktrace
+      - name: Validar APK (paquete, versión, etiqueta, ABI, huella)
+        env:
+          TVBOX_DEBUG_CERT_SHA256: ${{ secrets.TVBOX_DEBUG_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(ls app/build/outputs/apk/debug/*.apk)
+          [ "${#APKS[@]}" -eq 1 ] || { echo "::error::Se esperaba 1 APK, hay ${#APKS[@]}"; exit 1; }
+          APK="${APKS[0]}"
+          BADGING=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")
+          echo "$BADGING" | grep -E "^package:|^application-label:"
+          echo "$BADGING" | grep -q "name='com.vicro.iptv.debug'"
+          echo "$BADGING" | grep -q "versionCode='16'"
+          echo "$BADGING" | grep -q "versionName='2.9-tvbox-debug'"
+          echo "$BADGING" | grep -q "application-label:'Vicro TV Box - PRUEBA'"
+          for so in lib/arm64-v8a/libvicro_video.so lib/armeabi-v7a/libvicro_video.so lib/arm64-v8a/libffmpegJNI.so lib/armeabi-v7a/libffmpegJNI.so; do
+            unzip -l "$APK" | grep -q "$so" || { echo "FALTA $so"; exit 1; }
+          done
+          CERTS=$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK")
+          echo "$CERTS" | grep -i "SHA-256 digest"
+          GOT=$(echo "$CERTS" | grep -i "SHA-256 digest" | head -1 | sed -E 's/^[^:]*digest: *//I' | tr -d ' :' | tr 'A-F' 'a-f')
+          WANT=$(printf '%s' "$TVBOX_DEBUG_CERT_SHA256" | tr -d ' :' | tr 'A-F' 'a-f')
+          [ "$GOT" = "$WANT" ] || { echo "::error::Huella no coincide: $GOT"; exit 1; }
+          sha256sum "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vicro-tvbox-debug-${{ github.sha }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
