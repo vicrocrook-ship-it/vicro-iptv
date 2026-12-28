@@ -72,6 +72,7 @@ public class DpadNavigationTest {
 
     @Test public void loginHasFocusAndDpadMoves() {
         MainActivity a = activity();
+        key(a, KeyEvent.KEYCODE_DPAD_DOWN); // primera tecla crea foco
         View f = a.getCurrentFocus();
         assertNotNull("login sin foco inicial", f);
         assertTrue(f instanceof EditText || f instanceof Button);
@@ -141,7 +142,7 @@ public class DpadNavigationTest {
         paint[0].run(); idle(a);
         View chip = chips.getChildAt(1);
         assertTrue(chip.requestFocusFromTouch()); idle(a);
-        chip.performClick(); idle(a);
+        a.lastInputWasKey = true; chip.performClick(); idle(a);
         View f = a.getCurrentFocus();
         assertNotNull(f);
         assertEquals("chip:2", f.getTag());
@@ -159,7 +160,7 @@ public class DpadNavigationTest {
         gv.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
                    View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY));
         gv.layout(0, 0, 1920, 900);
-        a.restoreFocusAfterRebuild(key); idle(a);
+        a.lastInputWasKey = true; a.restoreFocusAfterRebuild(key); idle(a);
         View f = a.getCurrentFocus();
         assertNotNull(f);
         assertEquals(key, a.focusKey(f));

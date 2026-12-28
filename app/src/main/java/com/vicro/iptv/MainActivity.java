@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     final java.util.List<View> overlayReturnFocus=new java.util.ArrayList<>(); // admite null (sin foco origen)
     final Map<View,Models.Item> focusItems=new java.util.WeakHashMap<>();
     String pendingFocusKey=null;
+    boolean lastInputWasKey=false;
     HandlerLike ticker=new HandlerLike();
     static class HandlerLike{ android.os.Handler h=new android.os.Handler(android.os.Looper.getMainLooper()); }
 
@@ -131,7 +132,8 @@ public class MainActivity extends Activity {
         if(root==null) return;
         root.post(()->{
             View cur=getCurrentFocus();
-            if(cur!=null && cur.isShown() && isDescendant(root,cur)) return;
+            View ov=rootFrame==null?null:rootFrame.findViewWithTag("overlay");
+            if(cur!=null && cur.isShown() && (isDescendant(root,cur) || ov==null)) return;
             View target=findPreferredFocusable(root);
             if(target==null) target=findFocusable(root,true);
             if(target==null) target=findFocusable(root,false);
@@ -208,7 +210,7 @@ public class MainActivity extends Activity {
         if(rootFrame==null) return;
         rootFrame.post(()->{
             try{
-                if(getWindow().getDecorView().isInTouchMode() && !isTv()) return;
+                if(getWindow().getDecorView().isInTouchMode() && !isTv() && !lastInputWasKey) return;
                 View cur=getCurrentFocus();
                 if(cur!=null && cur.isShown()) return;
                 View overlay=rootFrame.findViewWithTag("overlay");
@@ -220,8 +222,22 @@ public class MainActivity extends Activity {
         });
     }
     /** Trampa de foco del overlay: el D-pad nunca llega al fondo tapado. */
+    @Override public boolean dispatchTouchEvent(MotionEvent event){
+        lastInputWasKey=false;
+        return super.dispatchTouchEvent(event);
+    }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
+        if(event.getAction()==KeyEvent.ACTION_DOWN) lastInputWasKey=true;
         View overlay=rootFrame==null?null:rootFrame.findViewWithTag("overlay");
+        int kc=event.getKeyCode();
+        boolean navKey=kc==KeyEvent.KEYCODE_DPAD_UP||kc==KeyEvent.KEYCODE_DPAD_DOWN
+            ||kc==KeyEvent.KEYCODE_DPAD_LEFT||kc==KeyEvent.KEYCODE_DPAD_RIGHT
+            ||kc==KeyEvent.KEYCODE_DPAD_CENTER;
+        if(navKey && event.getAction()==KeyEvent.ACTION_DOWN && getCurrentFocus()==null){
+            // Box economica sin isTv: la primera tecla del mando crea el foco.
+            focusFirst(overlay!=null?overlay:(content!=null?content:rootFrame));
+            return true;
+        }
         int code=event.getKeyCode();
         boolean dpad=code==KeyEvent.KEYCODE_DPAD_UP||code==KeyEvent.KEYCODE_DPAD_DOWN
             ||code==KeyEvent.KEYCODE_DPAD_LEFT||code==KeyEvent.KEYCODE_DPAD_RIGHT;
@@ -1644,7 +1660,7 @@ public class MainActivity extends Activity {
         String key=focusKey(origin);
         rootFrame.post(()->{
             try{
-                if(getWindow().getDecorView().isInTouchMode() && !isTv()) return;
+                if(getWindow().getDecorView().isInTouchMode() && !isTv() && !lastInputWasKey) return;
                 View cur=getCurrentFocus();
                 if(cur!=null && cur.isShown()
                         && rootFrame.findViewWithTag("overlay")==null
