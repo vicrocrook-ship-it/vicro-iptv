@@ -256,7 +256,8 @@ public class MainActivity extends Activity {
                             && ((ListView)lv).getChildCount()>0){
                         View row=((ListView)lv).getChildAt(0);
                         if(row!=null && row.isFocusable()){
-                            row.requestFocusFromTouch();
+                            ((ListView)lv).setSelection(((ListView)lv).getFirstVisiblePosition());
+                            if(!row.requestFocusFromTouch()) row.requestFocus();
                             return true;
                         }
                     }

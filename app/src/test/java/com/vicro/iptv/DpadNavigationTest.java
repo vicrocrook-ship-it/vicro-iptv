@@ -724,6 +724,10 @@ public class DpadNavigationTest {
             + " children=" + (lvdiag == null ? -1 : lvdiag.getChildCount())
             + " child0focusable=" + (lvdiag != null && lvdiag.getChildCount() > 0
               && lvdiag.getChildAt(0).isFocusable())
+            + " child0focused=" + (lvdiag != null && lvdiag.getChildCount() > 0
+              && lvdiag.getChildAt(0).isFocused())
+            + " child0cd=" + (lvdiag != null && lvdiag.getChildCount() > 0
+              ? lvdiag.getChildAt(0).getContentDescription() : null)
             + " overlay=" + (a.rootFrame.findViewWithTag("overlay") != null),
             "ec0", entered);
         // Vertical en orden y de vuelta
