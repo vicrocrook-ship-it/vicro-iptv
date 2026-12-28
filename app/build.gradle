@@ -11,8 +11,20 @@ android {
         versionName "2.9-tvbox"
         ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
     }
+    signingConfigs {
+        // Clave Debug persistente solo vía entorno/secretos CI; sin env, firma debug efímera local.
+        tvboxDebug {
+            if (System.getenv("TVBOX_DEBUG_KEYSTORE")) {
+                storeFile file(System.getenv("TVBOX_DEBUG_KEYSTORE"))
+                storePassword System.getenv("TVBOX_DEBUG_STORE_PASSWORD")
+                keyAlias System.getenv("TVBOX_DEBUG_KEY_ALIAS")
+                keyPassword System.getenv("TVBOX_DEBUG_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
-        debug { applicationIdSuffix ".debug"; versionNameSuffix "-debug"; manifestPlaceholders = [appLabel: "Vicro TV Box - PRUEBA"] }
+        debug { applicationIdSuffix ".debug"; versionNameSuffix "-debug"; manifestPlaceholders = [appLabel: "Vicro TV Box - PRUEBA"]
+            if (System.getenv("TVBOX_DEBUG_KEYSTORE")) { signingConfig signingConfigs.tvboxDebug } }
         release { minifyEnabled false; manifestPlaceholders = [appLabel: "Vicro TV"] }
     }
     testOptions { unitTests { includeAndroidResources = true
