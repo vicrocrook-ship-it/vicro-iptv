@@ -257,7 +257,11 @@ public class MainActivity extends Activity {
                         View row=((ListView)lv).getChildAt(0);
                         if(row!=null && row.isFocusable()){
                             ((ListView)lv).setSelection(((ListView)lv).getFirstVisiblePosition());
+                            // Fila no focusable en tactil: permitirlo solo
+                            // para esta entrada con mando y restaurarlo.
+                            row.setFocusableInTouchMode(true);
                             if(!row.requestFocusFromTouch()) row.requestFocus();
+                            row.setFocusableInTouchMode(false);
                             return true;
                         }
                     }
