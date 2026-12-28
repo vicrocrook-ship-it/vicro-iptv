@@ -594,6 +594,30 @@ public class DpadNavigationTest {
         return null;
     }
 
+    @Test public void redisenoTvEnVivoMedidas() {
+        MainActivity a = activity();
+        for (int i = 0; i < 8; i++) a.live.add(named("r" + i, "live"));
+        a.liveLoadState = "ready";
+        View root = liveAt(a, 1920, 1080);
+        View left = root.findViewWithTag("liveLeftColumn");
+        View right = root.findViewWithTag("liveRightColumn");
+        assertTrue("columna canales estrecha: " + left.getWidth(), left.getWidth() >= 420);
+        assertTrue("reproductor sin ancho", right.getWidth() > left.getWidth());
+        View chips = root.findViewWithTag("liveChips");
+        assertNotNull(chips);
+        assertTrue("chips no en una fila compacta",
+            ((ViewGroup) chips).getChildCount() == 0
+                || ((ViewGroup) chips).getChildAt(0).getHeight() <= 40);
+        assertNotNull(root.findViewWithTag("liveActionFs"));
+        assertNotNull(root.findViewWithTag("liveEmpty"));
+        android.widget.ListView lv =
+            (android.widget.ListView) root.findViewWithTag("liveList");
+        assertTrue("lista sin filas visibles", lv.getChildCount() > 0);
+        assertEquals("fila no mide 64dp", 64, lv.getChildAt(0).getHeight());
+        View video = root.findViewWithTag("liveVideoBox");
+        assertTrue("video sin alto", video.getHeight() > 0);
+        assertTrue("video aplasta acciones", video.getHeight() < right.getHeight());
+    }
     @Test public void etapaCSideRailLoginTvAndHomeHero() {
         MainActivity a = activity(); // landscape television 1920x1080
         // Login TV: tarjeta dos columnas, foco D-pad sigue vivo

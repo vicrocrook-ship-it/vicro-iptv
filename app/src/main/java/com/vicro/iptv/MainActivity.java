@@ -27,8 +27,8 @@ import java.util.*;
 
 /** Vicro TV — «Entretenimiento sin límites». Interfaz propia tipo cine, ExoPlayer Media3, horizontal. */
 public class MainActivity extends Activity {
-    static final int BG=0xFF070B16, PANEL=0xFF10182B, PANEL2=0xFF16203A, TXT=0xFFF4F7FF,
-        MUT=0xFF9FB0CC, ORANGE=0xFF4F8CFF, ORANGE2=0xFF9B7BFF, RED=0xFFE5484D, GREEN=0xFF2ECC71;
+    static final int BG=0xFF0A0E1A, PANEL=0xFF111827, PANEL2=0xFF1B3A6B, TXT=0xFFF4F7FF,
+        MUT=0xFF94A3B8, ORANGE=0xFF3B82F6, ORANGE2=0xFF9B7BFF, RED=0xFFE5484D, GREEN=0xFF2ECC71;
     XtreamClient client=new XtreamClient();
     CatalogCache catalogCache; boolean updateChecked=false; Updater.Info pendingUpdate; boolean pendingInstall=false;
     Store store; Models.Account account;
@@ -86,7 +86,8 @@ public class MainActivity extends Activity {
     GradientDrawable round(int color,int r){ GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(r)); return d; }
     /** Fondo con foco VISIBLE para control remoto (TV Box): borde ámbar grueso al enfocar. */
     android.graphics.drawable.StateListDrawable focusBg(int color,int r){
-        GradientDrawable focused=round(color,r); focused.setStroke(dp(3),ORANGE2);
+        int focusFill=(color==PANEL||color==Color.TRANSPARENT)?PANEL2:color;
+        GradientDrawable focused=round(focusFill,r); focused.setStroke(dp(2),0xFFFFFFFF);
         GradientDrawable pressed=round(PANEL2,r); pressed.setStroke(dp(2),ORANGE);
         android.graphics.drawable.StateListDrawable st=new android.graphics.drawable.StateListDrawable();
         st.addState(new int[]{android.R.attr.state_focused},focused);
@@ -95,16 +96,16 @@ public class MainActivity extends Activity {
         return st;
     }
     GradientDrawable panelStrokeFocus(boolean has){
-        GradientDrawable d=round(PANEL,14); d.setStroke(dp(has?3:1),has?ORANGE2:0xFF34466F); return d;
+        GradientDrawable d=round(PANEL,14); d.setStroke(dp(has?2:1),has?0xFFFFFFFF:0xFF2A3852); return d;
     }
-    GradientDrawable grad(){ GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{ORANGE2,ORANGE}); d.setCornerRadius(dp(14)); return d; }
+    GradientDrawable grad(){ GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xFF2563EB,ORANGE}); d.setCornerRadius(dp(14)); return d; }
     TextView tv(String s,int size,int color,boolean bold){
         TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
         if(bold)t.setTypeface(Typeface.DEFAULT_BOLD); return t;
     }
     Button btn(String s,boolean primary){
         Button b=new Button(this); b.setText(s); b.setAllCaps(false); b.setTextSize(15);
-        b.setTextColor(primary?0xFF1A1200:TXT);
+        b.setTextColor(TXT);
         if(primary){
             GradientDrawable f=grad(); f.setStroke(dp(3),0xFFFFFFFF);
             android.graphics.drawable.StateListDrawable st=new android.graphics.drawable.StateListDrawable();
@@ -993,7 +994,7 @@ public class MainActivity extends Activity {
         content=new FrameLayout(this);
         bottomNav=new LinearLayout(this);
         bottomNav.setOrientation(rail?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
-        bottomNav.setBackgroundColor(0xFF0A0F1E);
+        bottomNav.setBackgroundColor(0xFF0D1322);
         bottomNav.setTag(rail?"sideRail":"bottomNav");
         if(rail){
             bottomNav.setPadding(dp(railCompact?8:14),dp(22),dp(railCompact?8:14),dp(18));
@@ -1041,7 +1042,7 @@ public class MainActivity extends Activity {
             if(!(bottomNav.getChildAt(i) instanceof Button)) continue; // logo/nombre del riel
             Button b=(Button)bottomNav.getChildAt(i);
             boolean sel=tab.equals(b.getTag());
-            b.setTextColor(sel?ORANGE2:MUT);
+            b.setTextColor(sel?TXT:MUT);
             b.setBackground(focusBg(sel?PANEL2:Color.TRANSPARENT,12)); // foco D-pad visible
         }
     }
@@ -1396,8 +1397,10 @@ public class MainActivity extends Activity {
         root.setTag("liveRoot");
         content.addView(root,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout left=new LinearLayout(this); left.setOrientation(LinearLayout.VERTICAL);
+        if(twoCol){ left.setBackgroundColor(PANEL); }
         left.setTag("liveLeftColumn");
         LinearLayout right=new LinearLayout(this); right.setOrientation(LinearLayout.VERTICAL);
+        if(twoCol){ right.setBackgroundColor(BG); }
         right.setTag("liveRightColumn");
         if(twoCol){
             int wd=widthDp();
@@ -2454,14 +2457,14 @@ public class MainActivity extends Activity {
                 rowL.setTag(h);
             }
             boolean playing=nowPlaying!=null&&"live".equals(nowPlaying.type)&&nowPlaying.id!=null&&nowPlaying.id.equals(it.id);
-            rowL.setBackground(focusBg(playing?PANEL2:PANEL,12));
+            rowL.setBackground(focusBg(playing?0xFF14213D:Color.TRANSPARENT,0));
             ((TextView)h[0]).setText(String.valueOf(it.num>0?it.num:p+1));
             String catName="TV en vivo";
             for(Models.Category c:liveCats) if(c.id!=null&&c.id.equals(it.categoryId)){ catName=c.name; break; }
             ((TextView)h[4]).setText(playing?"▶ Reproduciendo":catName);
             TextView name=(TextView)h[2];
-            name.setText((playing?"▶ ":"")+it.name);
-            name.setTextColor(playing?ORANGE2:TXT);
+            name.setText(it.name);
+            name.setTextColor(playing?0xFF7FB2FF:TXT);
             Button fav=(Button)h[3];
             boolean isFav=store.isFav(it);
             fav.setText(isFav?"❤️":"🤍");
