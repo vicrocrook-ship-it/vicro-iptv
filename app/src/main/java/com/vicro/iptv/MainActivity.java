@@ -237,6 +237,28 @@ public class MainActivity extends Activity {
                 return handled;
             }
         }
+        // Entrada a la lista de canales: AbsListView.addFocusables() solo
+        // expone como candidata la fila seleccionada/enfocada; sin seleccion
+        // valida ninguna fila entra en la busqueda de foco y el D-pad salta
+        // la lista entera (fallo fisico Ecuador, CI d42f4fa ec0==null).
+        // ABAJO desde un chip (fila inmediata sobre la lista) enfoca la
+        // primera fila visible; dentro de la lista manda ListView.
+        if(kc==KeyEvent.KEYCODE_DPAD_DOWN && event.getAction()==KeyEvent.ACTION_DOWN
+                && overlay==null && "live".equals(tab)){
+            View f=getCurrentFocus();
+            Object tag=f==null?null:f.getTag();
+            if(tag instanceof String && ((String)tag).startsWith("chip:")){
+                View lv=rootFrame==null?null:rootFrame.findViewWithTag("liveList");
+                if(lv instanceof ListView && lv.getVisibility()==View.VISIBLE
+                        && ((ListView)lv).getChildCount()>0){
+                    View row=((ListView)lv).getChildAt(0);
+                    if(row!=null && row.isFocusable()){
+                        row.requestFocusFromTouch();
+                        return true;
+                    }
+                }
+            }
+        }
         // Long-OK explicito: no depender de que el framework genere
         // long-click desde DPAD_CENTER. DOWN sobre tarjeta/fila arma un
         // temporizador; si vence, favorito y el UP se consume sin abrir.
@@ -2457,6 +2479,9 @@ public class MainActivity extends Activity {
                 nowPlaying=it;
                 if(parent instanceof ListView && ((ListView)parent).getAdapter()!=null)
                     ((BaseAdapter)((ListView)parent).getAdapter()).notifyDataSetChanged();
+                // notifyDataSetChanged puede reciclar la fila enfocada y
+                // perder el foco: restaurar el mismo canal si se perdio.
+                restoreFocusAfterRebuild("item:"+it.key());
             });
             rowL.setLayoutParams(new AbsListView.LayoutParams(-1,dp(64)));
             return rowL;
