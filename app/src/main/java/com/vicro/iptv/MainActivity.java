@@ -247,14 +247,30 @@ public class MainActivity extends Activity {
                 && overlay==null && "live".equals(tab)){
             View f=getCurrentFocus();
             Object tag=f==null?null:f.getTag();
-            if(tag instanceof String && ((String)tag).startsWith("chip:")){
-                View lv=rootFrame==null?null:rootFrame.findViewWithTag("liveList");
-                if(lv instanceof ListView && lv.getVisibility()==View.VISIBLE
-                        && ((ListView)lv).getChildCount()>0){
-                    View row=((ListView)lv).getChildAt(0);
-                    if(row!=null && row.isFocusable()){
-                        row.requestFocusFromTouch();
-                        return true;
+            View left=rootFrame==null?null:rootFrame.findViewWithTag("liveLeftColumn");
+            if(f!=null && left!=null && isDescendant(left,f)
+                    && focusItems.get(f)==null){
+                if(tag instanceof String && ((String)tag).startsWith("chip:")){
+                    View lv=rootFrame.findViewWithTag("liveList");
+                    if(lv instanceof ListView && lv.getVisibility()==View.VISIBLE
+                            && ((ListView)lv).getChildCount()>0){
+                        View row=((ListView)lv).getChildAt(0);
+                        if(row!=null && row.isFocusable()){
+                            row.requestFocusFromTouch();
+                            return true;
+                        }
+                    }
+                } else if("liveSearch".equals(tag)
+                        || "Guía".equals(String.valueOf(f.getContentDescription()))
+                        || "Favoritos".equals(String.valueOf(f.getContentDescription()))) {
+                    // Buscador/iconos -> primer chip (paso previo a la lista)
+                    View chips=rootFrame.findViewWithTag("liveChips");
+                    if(chips instanceof ViewGroup && ((ViewGroup)chips).getChildCount()>0){
+                        View chip=((ViewGroup)chips).getChildAt(0);
+                        if(chip!=null && chip.isFocusable()){
+                            chip.requestFocusFromTouch();
+                            return true;
+                        }
                     }
                 }
             }
