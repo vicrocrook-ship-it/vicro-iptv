@@ -7,10 +7,10 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <queries><package android:name="org.videolan.vlc" /></queries>
     <application android:label="${appLabel}" android:icon="@drawable/ic_launcher"
-        android:theme="@style/Theme.VicroTV"
+        android:theme="@style/Theme.VicroTV" android:banner="@drawable/tv_banner"
         android:usesCleartextTraffic="true" android:hardwareAccelerated="true"
         android:allowBackup="false">
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:screenOrientation="landscape" android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

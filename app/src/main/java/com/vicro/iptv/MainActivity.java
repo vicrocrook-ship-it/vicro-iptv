@@ -109,7 +109,83 @@ public class MainActivity extends Activity {
     }
     boolean isTv(){
         int mode=getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK;
-        return mode==android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
+        if(mode==android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) return true;
+        // TV Box baratas: muchas no reportan UI_MODE_TYPE_TELEVISION.
+        android.content.pm.PackageManager pm=getPackageManager();
+        if(pm!=null && pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) return true;
+        // Sin pantalla tactil = se maneja con control (box/TV), foco D-pad obligatorio.
+        return pm!=null && !pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN);
+    }
+    /** Foco inicial para control remoto: sin toque, el D-pad necesita un foco visible. */
+    void focusFirst(View root){
+        if(!isTv() || root==null) return;
+        root.post(()->{
+            View cur=getCurrentFocus();
+            if(cur!=null && cur.isShown()) return; // ya hay foco: no robarlo
+            View target=findFocusable(root);
+            if(target!=null) target.requestFocus();
+        });
+    }
+    View findFocusable(View v){
+        if(v==null || v.getVisibility()!=View.VISIBLE) return null;
+        if(v.isFocusable() && v.isEnabled() && !(v instanceof ScrollView)
+                && !(v instanceof HorizontalScrollView)) return v;
+        if(v instanceof ViewGroup){
+            ViewGroup g=(ViewGroup)v;
+            for(int i=0;i<g.getChildCount();i++){
+                View r=findFocusable(g.getChildAt(i));
+                if(r!=null) return r;
+            }
+        }
+        return null;
+    }
+    /** Teclas del control TV Box: zapping y play/pausa sin tocar la pantalla. */
+    @Override public boolean onKeyDown(int keyCode,KeyEvent event){
+        if(event!=null && event.getRepeatCount()>0
+                && keyCode!=KeyEvent.KEYCODE_CHANNEL_UP && keyCode!=KeyEvent.KEYCODE_CHANNEL_DOWN)
+            return super.onKeyDown(keyCode,event);
+        View o=rootFrame==null?null:rootFrame.findViewWithTag("overlay");
+        boolean livePlaying=nowPlaying!=null && "live".equals(nowPlaying.type);
+        switch(keyCode){
+            case KeyEvent.KEYCODE_CHANNEL_UP:
+            case KeyEvent.KEYCODE_CHANNEL_DOWN: {
+                if(!livePlaying) break;
+                int dir=keyCode==KeyEvent.KEYCODE_CHANNEL_UP?1:-1;
+                if(o instanceof FrameLayout && fullscreenOpen){ zap(dir,(FrameLayout)o); return true; }
+                if("live".equals(tab)){
+                    // Zapping en miniplayer: mismo pool/filtro que zap(), sin overlay.
+                    List<Models.Item> pool=filterLive();
+                    int idx=-1;
+                    for(int i=0;i<pool.size();i++) if(pool.get(i).id.equals(nowPlaying.id)){ idx=i; break; }
+                    if(idx<0){ pool=live; for(int i=0;i<pool.size();i++) if(pool.get(i).id.equals(nowPlaying.id)){ idx=i; break; } }
+                    if(idx>=0 && !pool.isEmpty()){
+                        Models.Item ch=pool.get((idx+dir+pool.size())%pool.size());
+                        playUrl(ch,urlFor(ch),true); toast(ch.name); showLive();
+                    }
+                    return true;
+                }
+                break;
+            }
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+            case KeyEvent.KEYCODE_MEDIA_PAUSE: {
+                if(player==null || nowPlaying==null) break;
+                try{
+                    if(keyCode==KeyEvent.KEYCODE_MEDIA_PLAY) player.play();
+                    else if(keyCode==KeyEvent.KEYCODE_MEDIA_PAUSE) player.pause();
+                    else if(player.isPlaying()) player.pause(); else player.play();
+                }catch(Throwable ignored){}
+                return true;
+            }
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS: {
+                if(livePlaying && o instanceof FrameLayout && fullscreenOpen){
+                    zap(keyCode==KeyEvent.KEYCODE_MEDIA_NEXT?1:-1,(FrameLayout)o); return true;
+                }
+                break;
+            }
+        }
+        return super.onKeyDown(keyCode,event);
     }
     boolean landscape(){ return getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE; }
 
@@ -702,6 +778,7 @@ public class MainActivity extends Activity {
 
         rootFrame.addView(page,new FrameLayout.LayoutParams(-1,-1));
         raiseSplash();
+        focusFirst(page); // TV Box: foco visible para el control desde el login
         // Entrada suave de la tarjeta (espera a que el splash empiece a salir).
         card.setAlpha(0f); card.setTranslationY(dp(18));
         card.animate().alpha(1f).translationY(0f)
@@ -729,6 +806,7 @@ public class MainActivity extends Activity {
         rootFrame.addView(shell);
         raiseSplash();
         paintNav();
+        focusFirst(bottomNav); // TV Box: arranca enfocado en la navegacion
         if(!updateChecked){ updateChecked=true; checkUpdate(false); }
     }
     void paintNav(){
