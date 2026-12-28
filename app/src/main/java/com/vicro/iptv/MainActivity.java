@@ -186,10 +186,31 @@ public class MainActivity extends Activity {
         rootFrame.post(()->{
             try{
                 if(getWindow().getDecorView().isInTouchMode() && !isTv() && !lastInputWasKey) return;
-                View cur=getCurrentFocus();
-                if(cur!=null && cur.isShown()) return;
                 View overlay=rootFrame.findViewWithTag("overlay");
                 View scope=overlay!=null?overlay:(content!=null?content:rootFrame);
+                // Chip que desaparece al reconstruir (pais -> categorias):
+                // el framework deja el foco en el riel (home) y ABAJO ya no
+                // entra a los canales (fallo fisico Ecuador, CI ec0==null
+                // con foco en Button/home). Si el foco quedo fuera del
+                // contenido, aterrizar en el chip "Todas" de TV en vivo:
+                // desde ahi ABAJO entra a la primera fila.
+                if(key!=null && key.startsWith("chip:") && scope!=null
+                        && findByFocusKey(scope,key)==null){
+                    View curChip=getCurrentFocus();
+                    View chips=rootFrame.findViewWithTag("liveChips");
+                    if((curChip==null || !isDescendant(scope,curChip))
+                            && chips instanceof ViewGroup
+                            && ((ViewGroup)chips).getChildCount()>0){
+                        View target=findByFocusKey(scope,"chip:all");
+                        if(target==null) target=((ViewGroup)chips).getChildAt(0);
+                        if(target!=null && target.isFocusable()){
+                            target.requestFocusFromTouch();
+                            return;
+                        }
+                    }
+                }
+                View cur=getCurrentFocus();
+                if(cur!=null && cur.isShown()) return;
                 if(key!=null && scope!=null && restoreFocusByKey(scope,key)) return;
                 if(key!=null && bottomNav!=null && restoreFocusByKey(bottomNav,key)) return;
                 if(scope!=null) focusFirst(scope);
