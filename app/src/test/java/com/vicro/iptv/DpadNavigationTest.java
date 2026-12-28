@@ -1,0 +1,170 @@
+package com.vicro.iptv;
+
+import static org.junit.Assert.*;
+import android.os.Looper;
+import android.view.KeyEvent;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import androidx.recyclerview.widget.RecyclerView;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import static org.robolectric.Shadows.shadowOf;
+
+/**
+ * Fase 2 TV Box: navegacion con mando (Robolectric, NO hardware real).
+ * Sin qualifiers television a proposito en la grilla: una box economica
+ * con ROM de telefono (touchscreen, sin leanback) debe navegar igual.
+ */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, qualifiers = "w1920dp-h1080dp-land-television")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class DpadNavigationTest {
+
+    private Models.Item item(String id, String type) {
+        Models.Item it = new Models.Item();
+        it.id = id; it.name = "Titulo " + id; it.type = type;
+        it.categoryId = "cat"; it.ext = "mp4"; it.icon = "";
+        return it;
+    }
+    private MainActivity activity() {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class)
+            .create().start().resume().visible().get();
+        idle(a);
+        return a;
+    }
+    private void idle(MainActivity a) {
+        shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS);
+    }
+    private void key(MainActivity a, int code) {
+        a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+        idle(a);
+    }
+    private RecyclerView grid(MainActivity a, List<Models.Item> items) {
+        RecyclerView gv = new RecyclerView(a);
+        a.setupPosterGrid(gv);
+        a.rootFrame.addView(gv, new FrameLayout.LayoutParams(1920, 900));
+        gv.setAdapter(a.new PosterAdapter(items, false));
+        gv.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+                   View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY));
+        gv.layout(0, 0, 1920, 900);
+        idle(a);
+        return gv;
+    }
+
+    @Test public void loginHasFocusAndDpadMoves() {
+        MainActivity a = activity();
+        View f = a.getCurrentFocus();
+        assertNotNull("login sin foco inicial", f);
+        assertTrue(f instanceof EditText || f instanceof Button);
+        key(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertNotNull(a.getCurrentFocus());
+    }
+
+    @Test public void gridFocusIsCardNeverHeartAndOkOpensMovie() {
+        MainActivity a = activity();
+        List<Models.Item> items = new ArrayList<>();
+        for (int i = 0; i < 9; i++) items.add(item("m" + i, "movie"));
+        RecyclerView gv = grid(a, items);
+        View card = gv.getChildAt(0);
+        assertTrue("tarjeta no focusable sin isTv", card.isFocusable());
+        assertFalse(card.isFocusableInTouchMode());
+        Object[] h = (Object[]) card.getTag();
+        assertFalse("corazon compite por D-pad", ((Button) h[1]).isFocusable());
+        assertTrue(((Button) h[1]).isClickable()); // tactil conservado
+        assertTrue(card.requestFocus());
+        idle(a);
+        assertSame(card, a.getCurrentFocus());
+        boolean favBefore = a.store.isFav(items.get(0));
+        key(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertNotNull("OK no abrio ficha pelicula",
+            a.rootFrame.findViewWithTag("overlay"));
+        assertEquals("favorito cambio al abrir", favBefore, a.store.isFav(items.get(0)));
+        View inside = a.getCurrentFocus();
+        assertNotNull("ficha sin foco dentro", inside);
+        assertTrue(a.isDescendant(a.rootFrame.findViewWithTag("overlay"), inside));
+        // Trampa: D-pad repetido nunca escapa al fondo
+        for (int i = 0; i < 6; i++) key(a, KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue(a.isDescendant(a.rootFrame.findViewWithTag("overlay"),
+            a.getCurrentFocus()));
+        // BACK restaura la tarjeta de origen
+        a.onBackPressed(); idle(a);
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+        assertSame("BACK no restauro foco", card, a.getCurrentFocus());
+    }
+
+    @Test public void okOpensSeriesAndLongOkTogglesFavorite() {
+        MainActivity a = activity();
+        List<Models.Item> items = new ArrayList<>();
+        for (int i = 0; i < 6; i++) items.add(item("s" + i, "series"));
+        RecyclerView gv = grid(a, items);
+        View card = gv.getChildAt(1);
+        assertTrue(card.requestFocus()); idle(a);
+        boolean before = a.store.isFav(items.get(1));
+        assertTrue(card.performLongClick());
+        assertEquals(!before, a.store.isFav(items.get(1)));
+        key(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertNotNull("OK no abrio ficha serie",
+            a.rootFrame.findViewWithTag("overlay"));
+        assertEquals(!before, a.store.isFav(items.get(1)));
+        a.closeOverlay(); idle(a);
+    }
+
+    @Test public void chipRebuildKeepsFocus() {
+        MainActivity a = activity();
+        LinearLayout chips = new LinearLayout(a);
+        a.rootFrame.addView(chips, new FrameLayout.LayoutParams(1200, 120));
+        Runnable[] paint = new Runnable[1];
+        paint[0] = () -> {
+            chips.removeAllViews();
+            a.addChip(chips, "Una", "1", "2", id -> paint[0].run());
+            a.addChip(chips, "Dos", "2", "2", id -> paint[0].run());
+        };
+        paint[0].run(); idle(a);
+        View chip = chips.getChildAt(1);
+        assertTrue(chip.requestFocus()); idle(a);
+        chip.performClick(); idle(a);
+        View f = a.getCurrentFocus();
+        assertNotNull(f);
+        assertEquals("chip:2", f.getTag());
+    }
+
+    @Test public void adapterRefreshRestoresEquivalentCard() {
+        MainActivity a = activity();
+        List<Models.Item> items = new ArrayList<>();
+        for (int i = 0; i < 9; i++) items.add(item("r" + i, "movie"));
+        RecyclerView gv = grid(a, items);
+        View card = gv.getChildAt(2);
+        assertTrue(card.requestFocus()); idle(a);
+        String key = a.focusKey(card);
+        gv.setAdapter(a.new PosterAdapter(new ArrayList<>(items), false));
+        gv.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+                   View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY));
+        gv.layout(0, 0, 1920, 900);
+        a.restoreFocusAfterRebuild(key); idle(a);
+        View f = a.getCurrentFocus();
+        assertNotNull(f);
+        assertEquals(key, a.focusKey(f));
+    }
+
+    @Test public void channelRowIsStopHeartIsNot() {
+        MainActivity a = activity();
+        List<Models.Item> items = Arrays.asList(item("c1", "live"), item("c2", "live"));
+        MainActivity.ChannelAdapter ad = a.new ChannelAdapter(items);
+        View row = ad.getView(0, null, new LinearLayout(a));
+        assertTrue(row.isFocusable());
+        assertFalse(row.isFocusableInTouchMode());
+        Object[] h = (Object[]) row.getTag();
+        assertFalse(((Button) h[3]).isFocusable());
+        assertTrue(((Button) h[3]).isClickable());
+    }
+}

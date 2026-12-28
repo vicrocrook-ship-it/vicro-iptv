@@ -53,6 +53,10 @@ public class MainActivity extends Activity {
     String lastAudioDiag=""; boolean audioFixTried=false;
     String lastVideoCodec="", lastAudioCodec="";
     boolean inShell=false, pinUnlocked=false, fullscreenOpen=false;
+    // Fase 2 TV Box: foco de origen del overlay y mapa vista->item (MENU/long-OK favorito)
+    final java.util.Deque<View> overlayReturnFocus=new java.util.ArrayDeque<>();
+    final Map<View,Models.Item> focusItems=new java.util.WeakHashMap<>();
+    String pendingFocusKey=null;
     HandlerLike ticker=new HandlerLike();
     static class HandlerLike{ android.os.Handler h=new android.os.Handler(android.os.Looper.getMainLooper()); }
 
@@ -75,6 +79,9 @@ public class MainActivity extends Activity {
         st.addState(new int[]{android.R.attr.state_pressed},pressed);
         st.addState(new int[]{},round(color,r));
         return st;
+    }
+    GradientDrawable panelStrokeFocus(boolean has){
+        GradientDrawable d=round(PANEL,14); d.setStroke(dp(has?3:1),has?ORANGE2:0xFF34466F); return d;
     }
     GradientDrawable grad(){ GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{ORANGE2,ORANGE}); d.setCornerRadius(dp(14)); return d; }
     TextView tv(String s,int size,int color,boolean bold){
@@ -100,6 +107,7 @@ public class MainActivity extends Activity {
         e.setSingleLine(true);
         e.setInputType(InputType.TYPE_CLASS_TEXT | (password?InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_TEXT_VARIATION_URI));
         e.setAutofillHints(password?"password":"username");
+        e.setOnFocusChangeListener((v,has)->e.setBackground(panelStrokeFocus(has)));
         return e;
     }
     void toast(String s){ Toast.makeText(this,s,Toast.LENGTH_SHORT).show(); }
@@ -116,28 +124,122 @@ public class MainActivity extends Activity {
         // Sin pantalla tactil = se maneja con control (box/TV), foco D-pad obligatorio.
         return pm!=null && !pm.hasSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN);
     }
-    /** Foco inicial para control remoto: sin toque, el D-pad necesita un foco visible. */
+    /** Foco inicial para control remoto: sin toque, el D-pad necesita un foco visible.
+     *  No depende de isTv(): boxes economicas con ROM de telefono (touchscreen,
+     *  sin leanback) tambien se manejan con mando. En tactil no roba foco. */
     void focusFirst(View root){
-        if(!isTv() || root==null) return;
+        if(root==null) return;
         root.post(()->{
             View cur=getCurrentFocus();
-            if(cur!=null && cur.isShown()) return; // ya hay foco: no robarlo
-            View target=findFocusable(root);
+            if(cur!=null && cur.isShown() && isDescendant(root,cur)) return;
+            View target=findPreferredFocusable(root);
+            if(target==null) target=findFocusable(root,true);
+            if(target==null) target=findFocusable(root,false);
             if(target!=null) target.requestFocus();
         });
     }
-    View findFocusable(View v){
+    boolean isDescendant(View root,View v){
+        for(View x=v;x!=null;x=(x.getParent() instanceof View)?(View)x.getParent():null)
+            if(x==root) return true;
+        return false;
+    }
+    View findPreferredFocusable(View v){
         if(v==null || v.getVisibility()!=View.VISIBLE) return null;
-        if(v.isFocusable() && v.isEnabled() && !(v instanceof ScrollView)
-                && !(v instanceof HorizontalScrollView)) return v;
+        if("overlayPreferredFocus".equals(v.getTag()) && v.isFocusable() && v.isEnabled()) return v;
         if(v instanceof ViewGroup){
             ViewGroup g=(ViewGroup)v;
             for(int i=0;i<g.getChildCount();i++){
-                View r=findFocusable(g.getChildAt(i));
+                View r=findPreferredFocusable(g.getChildAt(i));
                 if(r!=null) return r;
             }
         }
         return null;
+    }
+    View findFocusable(View v){ return findFocusable(v,false); }
+    View findFocusable(View v,boolean skipInitial){
+        if(v==null || v.getVisibility()!=View.VISIBLE) return null;
+        if(v.isFocusable() && v.isEnabled() && !(v instanceof ScrollView)
+                && !(v instanceof HorizontalScrollView) && !(v instanceof RecyclerView)
+                && !(v instanceof ListView)
+                && !(skipInitial && "focusSkipInitial".equals(v.getTag()))) return v;
+        if(v instanceof ViewGroup){
+            ViewGroup g=(ViewGroup)v;
+            for(int i=0;i<g.getChildCount();i++){
+                View r=findFocusable(g.getChildAt(i),skipInitial);
+                if(r!=null) return r;
+            }
+        }
+        return null;
+    }
+    String focusKey(View v){
+        if(v==null) return null;
+        Object tag=v.getTag();
+        if(tag instanceof String && (((String)tag).startsWith("chip:")||isTabTag((String)tag)))
+            return "tag:"+(String)tag;
+        CharSequence cd=v.getContentDescription();
+        if(cd!=null && cd.toString().startsWith("item:")) return cd.toString();
+        if(v instanceof Button) return "btn:"+((Button)v).getText();
+        return null;
+    }
+    boolean isTabTag(String t){
+        return "home".equals(t)||"live".equals(t)||"movie".equals(t)||"series".equals(t)||"profile".equals(t);
+    }
+    View findByFocusKey(View v,String key){
+        if(v==null||key==null||v.getVisibility()!=View.VISIBLE) return null;
+        if(key.equals(focusKey(v)) && v.isFocusable() && v.isEnabled()) return v;
+        if(v instanceof ViewGroup){
+            ViewGroup g=(ViewGroup)v;
+            for(int i=0;i<g.getChildCount();i++){
+                View r=findByFocusKey(g.getChildAt(i),key);
+                if(r!=null) return r;
+            }
+        }
+        return null;
+    }
+    boolean restoreFocusByKey(View root,String key){
+        View t=findByFocusKey(root,key);
+        if(t!=null){ t.requestFocus(); return true; }
+        return false;
+    }
+    /** Tras reconstruir (chips/adapter/refresco/red) restaura el elemento
+     *  equivalente; si ya no existe y el foco se perdio, foco util inicial.
+     *  Nunca roba foco si el usuario esta en tactil o el foco sigue valido. */
+    void restoreFocusAfterRebuild(String key){
+        if(rootFrame==null) return;
+        rootFrame.post(()->{
+            try{
+                if(getWindow().getDecorView().isInTouchMode()) return;
+                View cur=getCurrentFocus();
+                if(cur!=null && cur.isShown()) return;
+                View overlay=rootFrame.findViewWithTag("overlay");
+                View scope=overlay!=null?overlay:content;
+                if(key!=null && scope!=null && restoreFocusByKey(scope,key)) return;
+                if(key!=null && bottomNav!=null && restoreFocusByKey(bottomNav,key)) return;
+                if(scope!=null) focusFirst(scope);
+            }catch(Throwable ignored){}
+        });
+    }
+    /** Trampa de foco del overlay: el D-pad nunca llega al fondo tapado. */
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        View overlay=rootFrame==null?null:rootFrame.findViewWithTag("overlay");
+        int code=event.getKeyCode();
+        boolean dpad=code==KeyEvent.KEYCODE_DPAD_UP||code==KeyEvent.KEYCODE_DPAD_DOWN
+            ||code==KeyEvent.KEYCODE_DPAD_LEFT||code==KeyEvent.KEYCODE_DPAD_RIGHT;
+        if(overlay!=null && dpad && event.getAction()==KeyEvent.ACTION_DOWN){
+            View before=getCurrentFocus();
+            if(before==null || !isDescendant(overlay,before)){
+                focusFirst(overlay);
+                return true;
+            }
+            boolean handled=super.dispatchKeyEvent(event);
+            View after=getCurrentFocus();
+            if(after==null || !isDescendant(overlay,after)){
+                before.requestFocus(); // borde del overlay: no escapar al fondo
+                return true;
+            }
+            return handled;
+        }
+        return super.dispatchKeyEvent(event);
     }
     /** Teclas del control TV Box: zapping y play/pausa sin tocar la pantalla. */
     @Override public boolean onKeyDown(int keyCode,KeyEvent event){
@@ -177,6 +279,12 @@ public class MainActivity extends Activity {
                 }catch(Throwable ignored){}
                 return true;
             }
+            case KeyEvent.KEYCODE_MENU: {
+                View f=getCurrentFocus();
+                Models.Item it=f==null?null:focusItems.get(f);
+                if(it!=null){ toggleFavFromFocus(f,it); return true; }
+                break;
+            }
             case KeyEvent.KEYCODE_MEDIA_NEXT:
             case KeyEvent.KEYCODE_MEDIA_PREVIOUS: {
                 if(livePlaying && o instanceof FrameLayout && fullscreenOpen){
@@ -186,6 +294,16 @@ public class MainActivity extends Activity {
             }
         }
         return super.onKeyDown(keyCode,event);
+    }
+    void toggleFavFromFocus(View card,Models.Item it){
+        boolean n=store.toggleFav(it);
+        Object tag=card.getTag();
+        if(tag instanceof Object[]){
+            Object[] h=(Object[])tag;
+            // poster: [img,fav,name,meta]  canal: [num,img,name,fav]
+            for(Object x:h) if(x instanceof Button) ((Button)x).setText(n?"❤️":"🤍");
+        }
+        toast(n?"❤️ Añadido a favoritos":"Quitado de favoritos");
     }
     boolean landscape(){ return getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE; }
 
@@ -634,14 +752,14 @@ public class MainActivity extends Activity {
     }
     void styleCheck(CheckBox c){
         c.setTextColor(TXT); c.setTextSize(14);
-        c.setButtonTintList(ColorStateList.valueOf(ORANGE));
+        c.setButtonTintList(ColorStateList.valueOf(ORANGE)); c.setBackground(focusBg(Color.TRANSPARENT,10)); c.setFocusable(true);
     }
     void showLogin(String error){
         inShell=false; fullscreenOpen=false; showSystemUi();
         clearRoot();
         FrameLayout page=new FrameLayout(this);
         page.setBackground(new Brand.CinemaDrawable());
-        ScrollView sv=new ScrollView(this); sv.setFillViewport(true);
+        ScrollView sv=new ScrollView(this); sv.setFocusable(false); sv.setFillViewport(true); sv.setFocusable(false);
         LinearLayout outer=new LinearLayout(this); outer.setOrientation(LinearLayout.VERTICAL);
         outer.setGravity(Gravity.CENTER);
         outer.setPadding(dp(20),dp(16),dp(20),dp(16));
@@ -690,7 +808,7 @@ public class MainActivity extends Activity {
         LinearLayout passRow=new LinearLayout(this); passRow.setOrientation(LinearLayout.HORIZONTAL);
         EditText pwd=loginInput("Contraseña",true);
         Button eye=btn("👁️",false);
-        eye.setBackground(panelStroke(0xFF0D1526,0xFF26365C,16));
+        eye.setBackground(focusBg(0xFF0D1526,16));
         eye.setPadding(0,0,0,0); eye.setTextSize(18); eye.setMinWidth(0);
         eye.setContentDescription("Mostrar u ocultar la contraseña");
         eye.setOnClickListener(v->{
@@ -724,6 +842,9 @@ public class MainActivity extends Activity {
         enterPressed.setCornerRadius(dp(16));
         android.graphics.drawable.StateListDrawable enterStates=
             new android.graphics.drawable.StateListDrawable();
+        GradientDrawable enterFocused=grad(); enterFocused.setCornerRadius(dp(16));
+        enterFocused.setStroke(dp(3),0xFFFFFFFF);
+        enterStates.addState(new int[]{android.R.attr.state_focused},enterFocused);
         enterStates.addState(new int[]{android.R.attr.state_pressed},enterPressed);
         enterStates.addState(new int[]{},enterBg);
         enter.setBackground(enterStates);
@@ -819,6 +940,7 @@ public class MainActivity extends Activity {
         }
     }
     void selectTab(String t){
+        String fk=focusKey(getCurrentFocus());
         // El PIN parental protege el Perfil (cuenta, ajustes, salir): se pide al entrar
         if("profile".equals(t) && store.hasPin() && !pinUnlocked){ pinPrompt(()->selectTab("profile")); return; }
         // Sin audio fantasma: salir de TV en vivo pausa el canal (queda como último canal).
@@ -832,6 +954,7 @@ public class MainActivity extends Activity {
         else if(t.equals("movie")) showGrid("movie");
         else if(t.equals("series")) showGrid("series");
         else showProfile();
+        restoreFocusAfterRebuild(fk);
     }
     void showLoading(String msg){
         if(content==null)return;
@@ -1072,7 +1195,7 @@ public class MainActivity extends Activity {
     }
     void showHome(){
         content.removeAllViews();
-        ScrollView sv=new ScrollView(this);
+        ScrollView sv=new ScrollView(this); sv.setFocusable(false);
         LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
         sv.addView(col); content.addView(sv);
         col.addView(header("Vicro TV"));
@@ -1097,6 +1220,13 @@ public class MainActivity extends Activity {
             over.addView(play,pp);
             over.setClickable(false); img.setClickable(false);
             heroBox.setClickable(true); heroBox.setFocusable(true);
+            heroBox.setFocusableInTouchMode(false);
+            heroBox.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            heroBox.setBackground(focusBg(Color.TRANSPARENT,0));
+            play.setFocusable(false);
+            heroBox.setContentDescription("item:"+hero.key());
+            focusItems.put(heroBox,hero);
+            heroBox.setOnLongClickListener(v->{ toggleFavFromFocus(v,hero); return true; });
             heroBox.setOnClickListener(v->openItem(hero));
             heroBox.addView(over,new FrameLayout.LayoutParams(-1,-1));
             col.addView(heroBox,new LinearLayout.LayoutParams(-1,dp(landscape()?260:340)));
@@ -1128,7 +1258,7 @@ public class MainActivity extends Activity {
     }
     void addRow(LinearLayout col,String title,List<Models.Item> items){
         TextView t=tv(title,18,TXT,true); t.setPadding(dp(16),dp(18),dp(16),dp(8)); col.addView(t);
-        HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false);
+        HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false); hsv.setFocusable(false);
         LinearLayout rowL=new LinearLayout(this); rowL.setOrientation(LinearLayout.HORIZONTAL);
         rowL.setPadding(dp(12),0,dp(12),0);
         for(Models.Item it:items) rowL.addView(posterCard(it,true),new LinearLayout.LayoutParams(dp(128),dp(205)));
@@ -1166,24 +1296,26 @@ public class MainActivity extends Activity {
         tools.addView(q,new LinearLayout.LayoutParams(0,-2,1)); tools.addView(guide); tools.addView(fav);
         col.addView(tools);
         // Grupos (países/temas) + categorías reales del proveedor
-        HorizontalScrollView hsvG=new HorizontalScrollView(this); hsvG.setHorizontalScrollBarEnabled(false);
+        HorizontalScrollView hsvG=new HorizontalScrollView(this); hsvG.setHorizontalScrollBarEnabled(false); hsvG.setFocusable(false);
         LinearLayout groupChips=new LinearLayout(this); groupChips.setOrientation(LinearLayout.HORIZONTAL);
         groupChips.setPadding(dp(12),dp(4),dp(12),dp(2));
         hsvG.addView(groupChips); col.addView(hsvG);
-        HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false);
+        HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false); hsv.setFocusable(false);
         LinearLayout chips=new LinearLayout(this); chips.setOrientation(LinearLayout.HORIZONTAL);
         chips.setPadding(dp(12),dp(2),dp(12),dp(8));
         hsv.addView(chips); col.addView(hsv);
         ListView rv=new ListView(this); rv.setDivider(null); rv.setCacheColorHint(Color.TRANSPARENT);
-        rv.setItemsCanFocus(true); // El botón de favorito conserva su foco; cada fila abre el canal.
+        rv.setItemsCanFocus(false); rv.setFocusable(false); // La fila es la parada D-pad; corazon solo tactil/long-OK/MENU.
         rv.setChoiceMode(ListView.CHOICE_MODE_NONE);
         // El clic de reproducción se gestiona en la propia fila (ChannelAdapter),
         // evitando depender del despacho de eventos de ListView cuando hay hijos focusables.
         rv.setOnItemClickListener(null);
         col.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
         Runnable refresh=()->{
+            String fk=focusKey(getCurrentFocus());
             List<Models.Item> filtered=filterLive();
             rv.setAdapter(new ChannelAdapter(filtered));
+            restoreFocusAfterRebuild(fk);
         };
         // Cambiar de chip NO reconstruye la pantalla (eso despegaba el video y
         // recargaba el canal): solo repinta chips y refresca la lista.
@@ -1245,7 +1377,9 @@ public class MainActivity extends Activity {
     }
     void addChip(LinearLayout parent,String label,String id,String selected,java.util.function.Consumer<String> cb){
         Button b=btn(label,id.equals(selected)); b.setTextSize(13);
-        b.setOnClickListener(v->cb.accept(id));
+        b.setTag("chip:"+id);
+        b.setOnClickListener(v->{ pendingFocusKey="chip:"+id; cb.accept(id);
+            restoreFocusAfterRebuild(pendingFocusKey); });
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2); p.rightMargin=dp(8);
         parent.addView(b,p);
     }
@@ -1256,10 +1390,10 @@ public class MainActivity extends Activity {
         o.addView(col);
         LinearLayout top=new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL); top.setPadding(dp(12),dp(12),dp(12),dp(8));
-        Button back=btn("←",false); back.setOnClickListener(v->{ closeOverlay(); selectTab(tab); });
+        Button back=btn("←",false); back.setTag("focusSkipInitial"); back.setOnClickListener(v->{ closeOverlay(); selectTab(tab); });
         top.addView(back); top.addView(tv("  🗓 Guía de TV",19,TXT,true));
         col.addView(top);
-        ScrollView sv=new ScrollView(this);
+        ScrollView sv=new ScrollView(this); sv.setFocusable(false);
         LinearLayout rows=new LinearLayout(this); rows.setOrientation(LinearLayout.VERTICAL);
         rows.setPadding(dp(12),0,dp(12),dp(20)); sv.addView(rows); col.addView(sv);
         List<Models.Item> pool=filterLive();
@@ -1273,7 +1407,9 @@ public class MainActivity extends Activity {
             TextView epg=tv("Cargando guía…",13,MUT,false);
             name.setClickable(false); epg.setClickable(false);
             row.addView(name); row.addView(epg);
-            row.setClickable(true); row.setFocusable(true);
+            row.setClickable(true); row.setFocusable(true); row.setFocusableInTouchMode(false);
+            row.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            row.setContentDescription("item:"+ch.key()); focusItems.put(row,ch);
             row.setOnClickListener(v->{ closeOverlay(); tab="live"; paintNav(); playUrl(ch,urlFor(ch),true); showLive(); });
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.bottomMargin=dp(8);
             rows.addView(row,p);
@@ -1341,7 +1477,7 @@ public class MainActivity extends Activity {
         rv.setLayoutManager(new GridLayoutManager(this,landscape()||isTv()?6:3));
         rv.setHasFixedSize(true);
         rv.setItemAnimator(null);
-        rv.setFocusable(isTv());
+        rv.setFocusable(false); // paradas = tarjetas, tambien sin isTv()
         rv.setFocusableInTouchMode(false);
         rv.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         rv.setClipToPadding(false);
@@ -1358,10 +1494,10 @@ public class MainActivity extends Activity {
         EditText q=input(kind.equals("movie")?"Buscar película…":"Buscar serie…",false);
         q.setText(gridQuery);
         tools.addView(q,new LinearLayout.LayoutParams(0,-2,1)); col.addView(tools);
-        HorizontalScrollView hsvG=new HorizontalScrollView(this); hsvG.setHorizontalScrollBarEnabled(false);
+        HorizontalScrollView hsvG=new HorizontalScrollView(this); hsvG.setHorizontalScrollBarEnabled(false); hsvG.setFocusable(false);
         LinearLayout groupChips=new LinearLayout(this); groupChips.setOrientation(LinearLayout.HORIZONTAL);
         groupChips.setPadding(dp(12),dp(4),dp(12),dp(2)); hsvG.addView(groupChips); col.addView(hsvG);
-        HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false);
+        HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false); hsv.setFocusable(false);
         LinearLayout chips=new LinearLayout(this); chips.setOrientation(LinearLayout.HORIZONTAL);
         chips.setPadding(dp(12),dp(2),dp(12),dp(8)); hsv.addView(chips); col.addView(hsv);
         RecyclerView rv=new RecyclerView(this); rv.setTag("gridView"); setupPosterGrid(rv);
@@ -1397,6 +1533,7 @@ public class MainActivity extends Activity {
             paintMore.run();
         });
         Runnable refresh=()->{
+            String fk=focusKey(getCurrentFocus());
             String cat=kind.equals("movie")?gridCatMovie:gridCatSeries;
             String group=kind.equals("movie")?movieGroup:seriesGroup;
             Set<String> inGroup=groupCatIds(cats,group);
@@ -1415,6 +1552,7 @@ public class MainActivity extends Activity {
             adapterBox[0]=new PosterAdapter(new ArrayList<>(filtered.subList(0,shown[0])),false);
             rv.setAdapter(adapterBox[0]);
             paintMore.run();
+            restoreFocusAfterRebuild(fk);
         };
         final Runnable[] paintChips=new Runnable[1];
         paintChips[0]=()->{
@@ -1470,9 +1608,23 @@ public class MainActivity extends Activity {
     }
     FrameLayout overlay(){
         View old=rootFrame.findViewWithTag("overlay");
+        if(old==null){
+            View cur=getCurrentFocus();
+            overlayReturnFocus.push(cur); // origen a restaurar al cerrar (puede ser null)
+        }
+        // Si ya habia overlay (ficha->fullscreen, buscador->ficha) se conserva
+        // el origen original: cerrar vuelve a la pantalla de fondo, no a una
+        // vista ya destruida del overlay anterior.
         if(old!=null) rootFrame.removeView(old); // un solo overlay: ficha, buscador o fullscreen
         FrameLayout o=new FrameLayout(this); o.setBackgroundColor(BG); o.setTag("overlay");
+        o.setClickable(true); // el toque tampoco atraviesa al fondo
+        o.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         rootFrame.addView(o,new FrameLayout.LayoutParams(-1,-1));
+        // El contenido se añade sincronicamente tras overlay(): el post corre
+        // despues y deja el foco dentro (preferido o primer elemento util).
+        // Sin FOCUS_BLOCK_DESCENDANTS en el shell: la trampa es dispatchKeyEvent
+        // y siempre se garantiza un enfocable (boton volver/preferido).
+        focusFirst(o);
         return o;
     }
     void closeOverlay(){
@@ -1488,6 +1640,24 @@ public class MainActivity extends Activity {
             saveProgress();
             try{ player.pause(); }catch(Throwable ignored){}
         }
+        View origin=overlayReturnFocus.isEmpty()?null:overlayReturnFocus.pop();
+        String key=focusKey(origin);
+        rootFrame.post(()->{
+            try{
+                if(getWindow().getDecorView().isInTouchMode()) return;
+                View cur=getCurrentFocus();
+                if(cur!=null && cur.isShown()
+                        && rootFrame.findViewWithTag("overlay")==null
+                        && isDescendant(rootFrame,cur)
+                        && !(content!=null && !isDescendant(content,cur)
+                             && bottomNav!=null && !isDescendant(bottomNav,cur))) return;
+                if(origin!=null && origin.isShown() && origin.requestFocus()) return;
+                if(key!=null && content!=null && restoreFocusByKey(content,key)) return;
+                if(key!=null && bottomNav!=null && restoreFocusByKey(bottomNav,key)) return;
+                if(content!=null) focusFirst(content);
+                else if(bottomNav!=null) focusFirst(bottomNav);
+            }catch(Throwable ignored){}
+        });
     }
     /** Volver del fullscreen sin reconstruir TV: el miniplayer recibe la misma vista. */
     void returnFromOverlay(){
@@ -1503,14 +1673,14 @@ public class MainActivity extends Activity {
         catch(Throwable ignored){}
     }
     LinearLayout detailScaffold(FrameLayout o,Models.Item it){
-        ScrollView sv=new ScrollView(this);
+        ScrollView sv=new ScrollView(this); sv.setFocusable(false);
         LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
         sv.addView(col); o.addView(sv);
         FrameLayout hero=new FrameLayout(this);
         ImageView img=new ImageView(this); img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         ImageLoader.get(this).load(it.icon,img,dp(720),dp(420));
         hero.addView(img,new FrameLayout.LayoutParams(-1,-1));
-        Button back=btn("← Volver",false); back.setOnClickListener(v->closeOverlay());
+        Button back=btn("← Volver",false); back.setTag("focusSkipInitial"); back.setOnClickListener(v->closeOverlay());
         FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);
         bp.setMargins(dp(12),dp(12),0,0); hero.addView(back,bp);
         col.addView(hero,new LinearLayout.LayoutParams(-1,dp(landscape()?240:360)));
@@ -1532,7 +1702,7 @@ public class MainActivity extends Activity {
         // Al tiro: activo desde el primer toque con la extensión de la lista
         // (container_extension del proveedor); vodInfo completa detrás y
         // ajusta extensión/id sin bloquear.
-        play.setOnClickListener(v->openFullscreen(it,urlFor(it)));
+        play.setTag("overlayPreferredFocus"); play.setOnClickListener(v->openFullscreen(it,urlFor(it)));
         Button fav=btn(store.isFav(it)?"❤️ Favorito":"🤍 Favorito",false);
         fav.setOnClickListener(v->{ boolean n=store.toggleFav(it); fav.setText(n?"❤️ Favorito":"🤍 Favorito"); });
         Button vlc=btn("VLC",false);
@@ -1559,6 +1729,7 @@ public class MainActivity extends Activity {
         TextView plot=tv(it.plot.isEmpty()?"Cargando temporadas…":it.plot,15,MUT,false);
         plot.setPadding(0,dp(10),0,dp(10)); body.addView(plot);
         Button fav=btn(store.isFav(it)?"❤️ Favorito":"🤍 Favorito",false);
+        fav.setTag("overlayPreferredFocus");
         fav.setOnClickListener(v->{ boolean n=store.toggleFav(it); fav.setText(n?"❤️ Favorito":"🤍 Favorito"); });
         body.addView(fav);
         LinearLayout seasonsBox=new LinearLayout(this); seasonsBox.setOrientation(LinearLayout.VERTICAL);
@@ -1575,7 +1746,7 @@ public class MainActivity extends Activity {
                 Collections.sort(seasons,(a,b)->{
                     try{return Integer.compare(Integer.parseInt(a),Integer.parseInt(b));}catch(Exception e){return a.compareTo(b);}
                 });
-                HorizontalScrollView hsv=new HorizontalScrollView(MainActivity.this);
+                HorizontalScrollView hsv=new HorizontalScrollView(MainActivity.this); hsv.setFocusable(false);
                 LinearLayout chips=new LinearLayout(MainActivity.this); chips.setOrientation(LinearLayout.HORIZONTAL);
                 hsv.addView(chips); seasonsBox.addView(hsv);
                 LinearLayout epBox=new LinearLayout(MainActivity.this); epBox.setOrientation(LinearLayout.VERTICAL);
@@ -1614,6 +1785,7 @@ public class MainActivity extends Activity {
         fullscreenOpen=true;
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         attachPlayer(o);
+        playerView.setTag("overlayPreferredFocus");
         // Mismo canal/película que ya suena: solo agrandar, sin setMediaItem/prepare
         // (eso era la recarga al poner horizontal). Solo se carga si es otro título.
         boolean same=nowPlaying!=null && nowPlaying.key().equals(it.key())
@@ -1739,8 +1911,8 @@ public class MainActivity extends Activity {
         o.addView(col);
         LinearLayout top=new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL);
         top.setPadding(dp(12),dp(12),dp(12),dp(8));
-        Button back=btn("←",false); back.setOnClickListener(v->closeOverlay());
-        EditText q=input("Buscar canales, películas, series…",false);
+        Button back=btn("←",false); back.setTag("focusSkipInitial"); back.setOnClickListener(v->closeOverlay());
+        EditText q=input("Buscar canales, películas, series…",false); q.setTag("overlayPreferredFocus");
         top.addView(back); top.addView(q,new LinearLayout.LayoutParams(0,-2,1));
         col.addView(top);
         RecyclerView rv=new RecyclerView(this); setupPosterGrid(rv);
@@ -1758,7 +1930,9 @@ public class MainActivity extends Activity {
                         }
                     }
                 }
+                String fk=focusKey(getCurrentFocus());
                 rv.setAdapter(new PosterAdapter(out,false));
+                if(fk!=null && fk.startsWith("item:")) restoreFocusAfterRebuild(fk);
             }
             public void afterTextChanged(Editable s){}
         });
@@ -1830,7 +2004,7 @@ public class MainActivity extends Activity {
     // ---------- PERFIL ----------
     void showProfile(){
         content.removeAllViews();
-        ScrollView sv=new ScrollView(this);
+        ScrollView sv=new ScrollView(this); sv.setFocusable(false);
         LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(18),dp(8),dp(18),dp(30)); sv.addView(col); content.addView(sv);
         col.addView(header("Perfil"));
@@ -1869,7 +2043,7 @@ public class MainActivity extends Activity {
         o.addView(col);
         LinearLayout top=new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL); top.setPadding(dp(12),dp(12),dp(12),dp(8));
-        Button back=btn("←",false); back.setOnClickListener(v->{ closeOverlay(); selectTab(tab); });
+        Button back=btn("←",false); back.setTag("focusSkipInitial"); back.setOnClickListener(v->{ closeOverlay(); selectTab(tab); });
         top.addView(back); top.addView(tv("  ❤️ Mis favoritos",19,TXT,true));
         col.addView(top);
         List<Models.Item> favs=favoriteItems();
@@ -1942,7 +2116,7 @@ public class MainActivity extends Activity {
     View createPosterCard(boolean row){
         LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(focusBg(PANEL,14)); card.setPadding(dp(6),dp(6),dp(6),dp(8));
-        card.setDescendantFocusability(row?ViewGroup.FOCUS_AFTER_DESCENDANTS:ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        card.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS); // tarjeta = unica parada D-pad
         FrameLayout imgBox=new FrameLayout(this);
         ImageView img=new ImageView(this); img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         img.setClickable(false); img.setFocusable(false);
@@ -1950,7 +2124,7 @@ public class MainActivity extends Activity {
         imgBox.addView(img,new FrameLayout.LayoutParams(-1,-1));
         Button fav=new Button(this); fav.setTextSize(13); fav.setBackground(focusBg(0xAA070B16,20));
         fav.setPadding(dp(4),0,dp(4),0);
-        fav.setFocusable(row); fav.setFocusableInTouchMode(false); fav.setClickable(true);
+        fav.setFocusable(false); fav.setFocusableInTouchMode(false); fav.setClickable(true); // corazon tactil, nunca D-pad
         fav.setContentDescription("Favorito");
         FrameLayout.LayoutParams fp=new FrameLayout.LayoutParams(dp(38),dp(38),Gravity.TOP|Gravity.END);
         fp.setMargins(0,dp(4),dp(4),0); imgBox.addView(fav,fp);
@@ -1978,15 +2152,20 @@ public class MainActivity extends Activity {
             :"episode".equals(it.type)?"🍿 Episodio":"🍿 Serie";
         meta.setText(kind+(it.rating==null||it.rating.isEmpty()?"":"  ⭐"+it.rating));
         ImageLoader.get(this).load(it.icon,img,dp(192),dp(240));
-        // Una sola ruta: el propio elemento abre. En móvil no toma foco,
-        // por lo que el primer toque siempre ejecuta la acción; en TV permite D-pad.
-        ((ViewGroup)card).setDescendantFocusability((row||tv)
-            ?ViewGroup.FOCUS_AFTER_DESCENDANTS:ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-        fav.setFocusable(row||tv);
+        // Una sola ruta: la tarjeta abre con toque y con OK. Siempre
+        // focusable (sin depender de isTv): boxes con ROM de telefono y
+        // mando navegan igual; focusableInTouchMode=false protege el
+        // primer toque en movil. Corazon: tactil; favorito con mando =
+        // pulsacion larga de OK o tecla MENU sobre la tarjeta.
+        ((ViewGroup)card).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        fav.setFocusable(false);
         fav.setFocusableInTouchMode(false);
         card.setClickable(true);
-        card.setFocusable(row||tv);
+        card.setFocusable(true);
         card.setFocusableInTouchMode(false);
+        card.setContentDescription("item:"+it.key());
+        focusItems.put(card,it);
+        card.setOnLongClickListener(v->{ toggleFavFromFocus(v,it); return true; });
         card.setOnClickListener(v->{
             if(BuildConfig.DEBUG) Log.d("VicroPoster","cardClick pos="+position+" id="+it.id+" name="+it.name+" type="+it.type);
             openItem(it);
@@ -2019,7 +2198,7 @@ public class MainActivity extends Activity {
                 rowL=new LinearLayout(MainActivity.this); rowL.setOrientation(LinearLayout.HORIZONTAL);
                 rowL.setGravity(Gravity.CENTER_VERTICAL);
                 rowL.setPadding(dp(10),dp(8),dp(10),dp(8));
-                rowL.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS); // corazón D-pad
+                rowL.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS); // fila = unica parada D-pad
                 TextView num=tv("",14,ORANGE2,true); num.setClickable(false); num.setFocusable(false); num.setGravity(Gravity.CENTER);
                 rowL.addView(num,new LinearLayout.LayoutParams(dp(44),-2));
                 ImageView img=new ImageView(MainActivity.this);
@@ -2031,7 +2210,7 @@ public class MainActivity extends Activity {
                 rowL.addView(name,new LinearLayout.LayoutParams(0,-2,1));
                 Button fav=new Button(MainActivity.this);
                 fav.setBackground(focusBg(Color.TRANSPARENT,12));
-                fav.setFocusable(true); fav.setFocusableInTouchMode(false); fav.setClickable(true);
+                fav.setFocusable(false); fav.setFocusableInTouchMode(false); fav.setClickable(true); // corazon tactil
                 fav.setContentDescription("Favorito");
                 rowL.addView(fav,new LinearLayout.LayoutParams(dp(48),dp(48)));
                 h=new Object[]{num,img,name,fav};
@@ -2052,6 +2231,11 @@ public class MainActivity extends Activity {
             // sigue siendo un control independiente y no inicia el canal.
             rowL.setClickable(true);
             rowL.setFocusable(true);
+            rowL.setFocusableInTouchMode(false);
+            rowL.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            rowL.setContentDescription("item:"+it.key());
+            focusItems.put(rowL,it);
+            rowL.setOnLongClickListener(v->{ toggleFavFromFocus(v,it); return true; });
             rowL.setOnClickListener(v->{
                 playUrl(it,urlFor(it),true);
                 nowPlaying=it;
