@@ -837,4 +837,109 @@ public class DpadNavigationTest {
         assertEquals("ec2", downUntilItem(a));
         a.liveFavOnly = false;
     }
+
+    // ---------- Overlay de canales sobre la reproduccion ----------
+    private boolean anyFocusedTag(MainActivity a, String tag) {
+        java.util.List<View> all = new ArrayList<>();
+        collectFocused(a.rootFrame, all);
+        for (View v : all) if (tag.equals(v.getTag())) return true;
+        return false;
+    }
+    private void pressSeeded(MainActivity a, View seed, int code) {
+        shadowOf(a).setCurrentFocus(seed);
+        key(a, code);
+        shadowOf(a).setCurrentFocus(focused(a.rootFrame));
+    }
+
+    @Test public void livePanelOkLeftCountriesRightChannelsOkPicksBackCloses() {
+        MainActivity a = activity();
+        Models.Category ec = new Models.Category();
+        ec.id = "ec1"; ec.name = "EC | ECUADOR"; a.liveCats.add(ec);
+        Models.Category mx = new Models.Category();
+        mx.id = "mx1"; mx.name = "MX | MEXICO"; a.liveCats.add(mx);
+        for (int i = 0; i < 24; i++) {
+            Models.Item it = named("ec" + i, "live");
+            it.categoryId = "ec1"; it.ext = "ts"; a.live.add(it);
+        }
+        for (int i = 0; i < 3; i++) {
+            Models.Item it = named("mx" + i, "live");
+            it.categoryId = "mx1"; it.ext = "ts"; a.live.add(it);
+        }
+        a.liveGroup = "ecuador"; a.liveLoadState = "ready"; a.tab = "live";
+        a.openFullscreen(a.live.get(0), "http://127.0.0.1/ec0.ts"); idle(a);
+        a.rootFrame.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        a.rootFrame.layout(0, 0, 1920, 1080); idle(a);
+        View overlay = a.rootFrame.findViewWithTag("overlay");
+        View panel = overlay.findViewWithTag("liveChannelPanel");
+        assertNotNull("sin panel de canales", panel);
+        assertEquals(View.GONE, panel.getVisibility());
+        assertTrue("panel tapa todo el video", panel.getWidth() < 1920);
+        assertTrue(panel.getWidth() > 0);
+
+        // OK sobre el canal: lista encima, sin recargar, foco en el canal
+        a.playerView.requestFocusFromTouch(); idle(a);
+        pressSeeded(a, a.playerView, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("OK no abrio el panel", View.VISIBLE, panel.getVisibility());
+        assertEquals("abrir recargo el canal", "ec0", a.nowPlaying.id);
+        assertEquals("ec0", focusedItemId(a));
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("ec1", focusedItemId(a));
+
+        // IZQUIERDA: paises; ABAJO al siguiente pais; OK filtra
+        press(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertTrue("izquierda no fue a paises", anyFocusedTag(a, "panelMenu:ecuador"));
+        View ecMenu = panel.findViewWithTag("panelMenu:ecuador");
+        pressSeeded(a, ecMenu, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertTrue("abajo en menu no movio", anyFocusedTag(a, "panelMenu:mexico"));
+        View mxMenu = panel.findViewWithTag("panelMenu:mexico");
+        pressSeeded(a, mxMenu, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("mexico", a.liveGroup);
+        android.widget.ListView pl =
+            (android.widget.ListView) panel.findViewWithTag("livePanelList");
+        assertEquals(3, pl.getAdapter().getCount());
+        assertEquals("elegir pais cambio el canal", "ec0", a.nowPlaying.id);
+
+        // DERECHA: canales de Mexico; OK reproduce exacto y cierra el panel
+        pressSeeded(a, mxMenu, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("mx0", focusedItemId(a));
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals("mx1", focusedItemId(a));
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("mx1", a.nowPlaying.id);
+        assertEquals("panel no cerro al elegir", View.GONE, panel.getVisibility());
+        assertNotNull("salio del fullscreen al elegir",
+            a.rootFrame.findViewWithTag("overlay"));
+        assertTrue(a.fullscreenOpen);
+        View title = overlay.findViewWithTag("fsTitle");
+        assertTrue(((android.widget.TextView) title).getText().toString().contains("mx1"));
+
+        // OK reabre en el canal actual; OK largo favorito sin cerrar
+        pressSeeded(a, a.playerView, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(View.VISIBLE, panel.getVisibility());
+        assertEquals("mx1", focusedItemId(a));
+        Models.Item mx1 = null;
+        for (Models.Item it : a.live) if (it.id.equals("mx1")) mx1 = it;
+        boolean favBefore = a.store.isFav(mx1);
+        long t = android.os.SystemClock.uptimeMillis();
+        shadowOf(a).setCurrentFocus(focused(a.rootFrame));
+        a.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN,
+            KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        shadowOf(Looper.getMainLooper()).idleFor(700, TimeUnit.MILLISECONDS);
+        a.dispatchKeyEvent(new KeyEvent(t, t + 700, KeyEvent.ACTION_UP,
+            KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        idle(a);
+        assertEquals(!favBefore, a.store.isFav(mx1));
+        assertEquals("mx1", a.nowPlaying.id);
+        assertEquals(View.VISIBLE, panel.getVisibility());
+
+        // BACK cierra solo el panel; segundo BACK sale del fullscreen
+        a.onBackPressed(); idle(a);
+        assertEquals(View.GONE, panel.getVisibility());
+        assertNotNull(a.rootFrame.findViewWithTag("overlay"));
+        assertTrue(a.fullscreenOpen);
+        a.onBackPressed(); idle(a);
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+        assertFalse(a.fullscreenOpen);
+    }
 }

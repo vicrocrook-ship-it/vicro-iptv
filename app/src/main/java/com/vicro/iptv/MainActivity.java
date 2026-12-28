@@ -55,6 +55,14 @@ public class MainActivity extends Activity {
     String lastAudioDiag=""; boolean audioFixTried=false;
     String lastVideoCodec="", lastAudioCodec="";
     boolean inShell=false, pinUnlocked=false, fullscreenOpen=false;
+    // Overlay de canales sobre el fullscreen en vivo (referencia Xuper,
+    // identidad Vicro): panel hijo del mismo FrameLayout, sin overlay()
+    // nuevo ni segundo reproductor; abrir/cerrar no recarga el canal.
+    View livePanel=null; ListView livePanelList=null;
+    ChannelAdapter livePanelAdapter=null;
+    final List<Models.Item> livePanelShown=new ArrayList<>();
+    LinearLayout livePanelMenu=null; TextView livePanelTitle=null, livePanelEmpty=null;
+    Runnable onChannelPicked=null; boolean panelOpenedByOk=false;
     // Fase 2 TV Box: foco de origen del overlay y mapa vista->item (MENU/long-OK favorito)
     final java.util.List<View> overlayReturnFocus=new java.util.ArrayList<>(); // admite null (sin foco origen)
     final Map<View,Models.Item> focusItems=new java.util.WeakHashMap<>();
@@ -237,6 +245,34 @@ public class MainActivity extends Activity {
         }
         boolean dpad=kc==KeyEvent.KEYCODE_DPAD_UP||kc==KeyEvent.KEYCODE_DPAD_DOWN
             ||kc==KeyEvent.KEYCODE_DPAD_LEFT||kc==KeyEvent.KEYCODE_DPAD_RIGHT;
+        // Overlay de canales en vivo fullscreen: OK abre la lista sobre el
+        // video, IZQUIERDA va a paises, DERECHA vuelve a canales, OK sobre
+        // un canal lo reproduce y cierra, BACK cierra el panel (onBackPressed).
+        if(fullscreenOpen && overlay!=null && nowPlaying!=null
+                && "live".equals(nowPlaying.type) && (dpad||okKey)){
+            View f=getCurrentFocus();
+            if(livePanelOpen()){
+                boolean inList=f!=null && livePanelList!=null && isDescendant(livePanelList,f);
+                boolean inMenu=f!=null && livePanelMenu!=null && isDescendant(livePanelMenu,f);
+                if(event.getAction()==KeyEvent.ACTION_DOWN){
+                    if(kc==KeyEvent.KEYCODE_DPAD_LEFT && inList){ focusPanelMenu(); return true; }
+                    if(kc==KeyEvent.KEYCODE_DPAD_LEFT && inMenu) return true;
+                    if(kc==KeyEvent.KEYCODE_DPAD_RIGHT && inMenu){ focusPanelRow(); return true; }
+                    if(kc==KeyEvent.KEYCODE_DPAD_RIGHT && inList) return true;
+                    if((kc==KeyEvent.KEYCODE_DPAD_UP||kc==KeyEvent.KEYCODE_DPAD_DOWN) && inMenu){
+                        movePanelMenu(kc==KeyEvent.KEYCODE_DPAD_DOWN?1:-1); return true;
+                    }
+                } else if(okKey && panelOpenedByOk){
+                    panelOpenedByOk=false; return true; // UP del OK que abrio: no elegir canal
+                }
+            } else if(okKey && (f==playerView
+                    || (f!=null && playerView!=null && isDescendant(playerView,f)))){
+                if(event.getAction()==KeyEvent.ACTION_DOWN && event.getRepeatCount()==0){
+                    panelOpenedByOk=true; openLivePanel((FrameLayout)overlay);
+                }
+                return true;
+            }
+        }
         // Fase 2.1: la trampa cubre flechas Y OK (CENTER/ENTER/NUMPAD_ENTER).
         // Si el foco quedo fuera del overlay, la tecla se consume (DOWN y UP,
         // para que el UP tampoco active) y el foco entra al overlay: OK nunca
@@ -1409,6 +1445,24 @@ public class MainActivity extends Activity {
 
     // ---------- TV EN VIVO ----------
     String liveCat="all"; boolean liveFavOnly=false; String liveQuery="";
+    /** Configuracion unica de lista de canales (showLive y panel fullscreen):
+     *  la fila es la parada D-pad; corazon solo tactil/long-OK/MENU.
+     *  OJO: setItemsCanFocus(false) pone FOCUS_BLOCK_DESCENDANTS en el
+     *  ListView y anula el foco de todas las filas (fallo fisico Ecuador).
+     *  Con true, ListView mueve el foco fila a fila y desplaza al borde. */
+    ListView makeChannelList(String tag){
+        ListView rv=new ListView(this);
+        android.graphics.drawable.ColorDrawable hair=new android.graphics.drawable.ColorDrawable(0xFF1C2742);
+        rv.setDivider(hair); rv.setDividerHeight(Math.max(1,dp(1)/2));
+        rv.setCacheColorHint(Color.TRANSPARENT);
+        rv.setTag(tag);
+        rv.setItemsCanFocus(true); rv.setFocusable(false);
+        rv.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        rv.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        rv.setChoiceMode(ListView.CHOICE_MODE_NONE);
+        rv.setOnItemClickListener(null);
+        return rv;
+    }
     // Etapa A TV Box: estado real de la lista (carga/vacio/error), nunca
     // una lista en blanco sin explicacion.
     String liveLoadState="loading"; String liveLoadError="";
@@ -1521,21 +1575,7 @@ public class MainActivity extends Activity {
         retry.setOnClickListener(v->{ liveLoadState="loading"; liveLoadError=""; showLive(); loadAll(); });
         LinearLayout retryRow=new LinearLayout(this); retryRow.setPadding(dp(12),0,dp(12),dp(8));
         retryRow.addView(retry); left.addView(retryRow);
-        ListView rv=new ListView(this);
-        android.graphics.drawable.ColorDrawable hair=new android.graphics.drawable.ColorDrawable(0xFF1C2742);
-        rv.setDivider(hair); rv.setDividerHeight(Math.max(1,dp(1)/2));
-        rv.setCacheColorHint(Color.TRANSPARENT);
-        rv.setTag("liveList");
-        // La fila es la parada D-pad; corazon solo tactil/long-OK/MENU.
-        // OJO: setItemsCanFocus(false) pone FOCUS_BLOCK_DESCENDANTS en el
-        // ListView y anula el foco de todas las filas (fallo fisico: no se
-        // podia bajar por los canales). Con true, ListView mueve el foco
-        // fila a fila y desplaza al llegar al borde visible.
-        rv.setItemsCanFocus(true); rv.setFocusable(false);
-        rv.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-        rv.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-        rv.setChoiceMode(ListView.CHOICE_MODE_NONE);
-        rv.setOnItemClickListener(null);
+        ListView rv=makeChannelList("liveList");
         left.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
         // Un solo adaptador reutilizado: setAdapter() en cada refresco
         // destruye las filas hijas hasta el siguiente layout y el D-pad
@@ -1885,6 +1925,9 @@ public class MainActivity extends Activity {
         return o;
     }
     void closeOverlay(){
+        onChannelPicked=null; panelOpenedByOk=false;
+        livePanel=null; livePanelList=null; livePanelAdapter=null;
+        livePanelMenu=null; livePanelTitle=null; livePanelEmpty=null;
         if(playerView!=null) playerView.setControlsListener(null);
         View o=rootFrame.findViewWithTag("overlay");
         if(o!=null) rootFrame.removeView(o);
@@ -2083,13 +2126,16 @@ public class MainActivity extends Activity {
             FrameLayout.LayoutParams np=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.CENTER_VERTICAL);
             np.setMargins(0,dp(70),dp(10),0); o.addView(next,np);
         }
+        if("live".equals(it.type)) buildLivePanel(o);
         // Etapa B: la barra superior y el zapping se ocultan/muestran
         // junto con los controles del reproductor (3,5 s / OK).
+        // Con el panel de canales abierto, el chrome queda oculto.
         playerView.setControlsListener(visible->{
-            top.setVisibility(visible?View.VISIBLE:View.GONE);
+            boolean show=visible && !livePanelOpen();
+            top.setVisibility(show?View.VISIBLE:View.GONE);
             View pv=o.findViewWithTag("fsZapPrev"), nv=o.findViewWithTag("fsZapNext");
-            if(pv!=null) pv.setVisibility(visible?View.VISIBLE:View.GONE);
-            if(nv!=null) nv.setVisibility(visible?View.VISIBLE:View.GONE);
+            if(pv!=null) pv.setVisibility(show?View.VISIBLE:View.GONE);
+            if(nv!=null) nv.setVisibility(show?View.VISIBLE:View.GONE);
             if(!visible && (top.hasFocus()||(pv!=null&&pv.hasFocus())||(nv!=null&&nv.hasFocus()))){
                 if(!playerView.requestFocus()) playerView.requestFocusFromTouch();
             }
@@ -2107,12 +2153,196 @@ public class MainActivity extends Activity {
         if(idx<0){ pool=live; for(int i=0;i<pool.size();i++) if(pool.get(i).id.equals(nowPlaying.id)){ idx=i; break; } }
         if(idx<0||pool.isEmpty())return;
         Models.Item ch=pool.get((idx+dir+pool.size())%pool.size());
+        String fk=focusKey(getCurrentFocus());
         playUrl(ch,urlFor(ch),true);
+        updateFsHeader(o,ch);
+        toast(ch.name);
+        if(livePanelOpen()){ refreshLivePanel(); restoreFocusAfterRebuild(fk); }
+    }
+    void updateFsHeader(FrameLayout o,Models.Item ch){
+        if(o==null||ch==null) return;
         View title=o.findViewWithTag("fsTitle");
         if(title instanceof TextView) ((TextView)title).setText("  "+ch.name);
         View epgLabel=o.findViewWithTag("fsEpg");
         if(epgLabel instanceof TextView){ ((TextView)epgLabel).setText("Cargando guía…"); loadEpg(ch,(TextView)epgLabel); }
-        toast(ch.name);
+    }
+    // ---------- Overlay de canales sobre la reproduccion ----------
+    boolean livePanelOpen(){
+        View o=rootFrame==null?null:rootFrame.findViewWithTag("overlay");
+        return livePanel!=null && livePanel.getVisibility()==View.VISIBLE
+            && o!=null && isDescendant(o,livePanel);
+    }
+    String panelSection(){ return liveFavOnly?"__fav":liveGroup; }
+    void buildLivePanel(FrameLayout o){
+        int wd=widthDp();
+        int panelW=wd<900?520:(wd>=1200?680:600);
+        int menuW=wd<900?170:210;
+        LinearLayout panel=new LinearLayout(this);
+        panel.setOrientation(LinearLayout.HORIZONTAL);
+        panel.setTag("liveChannelPanel");
+        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{0xF20A0E1A,0xD9111827});
+        panel.setBackground(bg);
+        panel.setVisibility(View.GONE);
+        // Menu izquierdo: secciones y paises
+        LinearLayout menuCol=new LinearLayout(this);
+        menuCol.setOrientation(LinearLayout.VERTICAL);
+        menuCol.setBackgroundColor(0xB30A0E1A);
+        menuCol.setPadding(dp(14),dp(18),dp(10),dp(14));
+        menuCol.addView(tv("Vicro TV",18,TXT,true));
+        TextView sub=tv("Canales en vivo",12,MUT,false);
+        sub.setPadding(0,dp(2),0,dp(14)); menuCol.addView(sub);
+        ScrollView menuScroll=new ScrollView(this);
+        menuScroll.setFocusable(false); menuScroll.setVerticalScrollBarEnabled(false);
+        livePanelMenu=new LinearLayout(this);
+        livePanelMenu.setOrientation(LinearLayout.VERTICAL);
+        livePanelMenu.setTag("livePanelMenu");
+        menuScroll.addView(livePanelMenu);
+        menuCol.addView(menuScroll,new LinearLayout.LayoutParams(-1,0,1));
+        addPanelMenuItem("☰ Lista de canales","all");
+        addPanelMenuItem("⭐ Favoritos","__fav");
+        for(String[] g:groupsPresent(liveCats)) addPanelMenuItem(g[1],g[0]);
+        panel.addView(menuCol,new LinearLayout.LayoutParams(dp(menuW),-1));
+        // Lista central de canales del filtro elegido
+        LinearLayout listCol=new LinearLayout(this);
+        listCol.setOrientation(LinearLayout.VERTICAL);
+        listCol.setPadding(dp(10),dp(18),dp(14),dp(12));
+        livePanelTitle=tv("Canales",17,TXT,true);
+        livePanelTitle.setTag("livePanelTitle"); livePanelTitle.setMaxLines(1);
+        livePanelTitle.setEllipsize(TextUtils.TruncateAt.END);
+        livePanelTitle.setPadding(dp(8),0,0,dp(8));
+        listCol.addView(livePanelTitle);
+        livePanelEmpty=tv("Sin canales en este filtro.",14,MUT,false);
+        livePanelEmpty.setTag("livePanelEmpty");
+        livePanelEmpty.setPadding(dp(8),dp(14),0,0);
+        livePanelEmpty.setVisibility(View.GONE);
+        listCol.addView(livePanelEmpty);
+        livePanelList=makeChannelList("livePanelList");
+        livePanelShown.clear(); livePanelShown.addAll(filterLive());
+        livePanelAdapter=new ChannelAdapter(livePanelShown);
+        livePanelList.setAdapter(livePanelAdapter);
+        listCol.addView(livePanelList,new LinearLayout.LayoutParams(-1,0,1));
+        panel.addView(listCol,new LinearLayout.LayoutParams(0,-1,1));
+        livePanel=panel;
+        o.addView(panel,new FrameLayout.LayoutParams(dp(panelW),-1,Gravity.START));
+        paintPanelMenu(); refreshLivePanel();
+    }
+    void addPanelMenuItem(String label,String id){
+        Button b=btn(label,false);
+        b.setTextSize(14); b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+        b.setPadding(dp(12),0,dp(8),0);
+        b.setTag("panelMenu:"+id); b.setContentDescription(label);
+        b.setOnClickListener(v->selectPanelSection(id));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48));
+        p.bottomMargin=dp(4);
+        livePanelMenu.addView(b,p);
+    }
+    void paintPanelMenu(){
+        if(livePanelMenu==null) return;
+        String sel=panelSection();
+        for(int i=0;i<livePanelMenu.getChildCount();i++){
+            View c=livePanelMenu.getChildAt(i);
+            if(!(c instanceof Button)) continue;
+            Object tag=c.getTag();
+            String id=tag instanceof String?((String)tag).substring("panelMenu:".length()):"";
+            boolean isSel=id.equals(sel);
+            ((Button)c).setText((isSel?"▸ ":"")+c.getContentDescription());
+            c.setBackground(focusBg(isSel?0xFF1B3A6B:Color.TRANSPARENT,10));
+        }
+    }
+    void selectPanelSection(String id){
+        if("__fav".equals(id)){ liveFavOnly=true; }
+        else{
+            liveFavOnly=false; liveGroup=id; liveCat="all";
+            liveShowCats=!"all".equals(id);
+        }
+        liveQuery="";
+        paintPanelMenu(); refreshLivePanel();
+    }
+    void refreshLivePanel(){
+        if(livePanelAdapter==null) return;
+        livePanelShown.clear(); livePanelShown.addAll(filterLive());
+        livePanelAdapter.notifyDataSetChanged();
+        if(livePanelEmpty!=null)
+            livePanelEmpty.setVisibility(livePanelShown.isEmpty()?View.VISIBLE:View.GONE);
+        if(livePanelList!=null)
+            livePanelList.setVisibility(livePanelShown.isEmpty()?View.GONE:View.VISIBLE);
+        if(livePanelTitle!=null){
+            String name="Canales";
+            if(liveFavOnly) name="⭐ Favoritos";
+            else if(!"all".equals(liveGroup))
+                for(String[] g:GROUPS) if(g[0].equals(liveGroup)) name=g[1];
+            livePanelTitle.setText(name+"  ·  "+livePanelShown.size());
+        }
+    }
+    void openLivePanel(FrameLayout o){
+        if(livePanel==null) buildLivePanel(o);
+        paintPanelMenu(); refreshLivePanel();
+        livePanel.setVisibility(View.VISIBLE);
+        onChannelPicked=()->{
+            updateFsHeader(o,nowPlaying);
+            closeLivePanel();
+        };
+        if(playerView!=null) playerView.setControls(false);
+        View top=o.findViewWithTag("fsTop");
+        if(top!=null) top.setVisibility(View.GONE);
+        View pv=o.findViewWithTag("fsZapPrev"), nv=o.findViewWithTag("fsZapNext");
+        if(pv!=null) pv.setVisibility(View.GONE);
+        if(nv!=null) nv.setVisibility(View.GONE);
+        focusPanelRow();
+    }
+    void closeLivePanel(){
+        onChannelPicked=null; panelOpenedByOk=false;
+        if(livePanel!=null) livePanel.setVisibility(View.GONE);
+        if(playerView!=null){
+            playerView.setControls(false);
+            if(!playerView.requestFocus()) playerView.requestFocusFromTouch();
+        }
+    }
+    void focusPanelMenu(){
+        if(livePanelMenu==null) return;
+        View target=livePanelMenu.findViewWithTag("panelMenu:"+panelSection());
+        if(target==null && livePanelMenu.getChildCount()>0)
+            target=livePanelMenu.getChildAt(0);
+        if(target!=null && !target.requestFocusFromTouch()) target.requestFocus();
+    }
+    void movePanelMenu(int dir){
+        if(livePanelMenu==null) return;
+        View f=getCurrentFocus();
+        int idx=-1;
+        for(int i=0;i<livePanelMenu.getChildCount();i++)
+            if(livePanelMenu.getChildAt(i)==f) idx=i;
+        int next=Math.max(0,Math.min(livePanelMenu.getChildCount()-1,idx+dir));
+        View target=livePanelMenu.getChildAt(next);
+        if(target!=null && !target.requestFocusFromTouch()) target.requestFocus();
+    }
+    void focusPanelRow(){
+        if(livePanelList==null) return;
+        livePanelList.post(()->{
+            if(!livePanelOpen()) return;
+            if(livePanelShown.isEmpty()){ focusPanelMenu(); return; }
+            int idx=0;
+            if(nowPlaying!=null)
+                for(int i=0;i<livePanelShown.size();i++)
+                    if(livePanelShown.get(i).id!=null
+                            && livePanelShown.get(i).id.equals(nowPlaying.id)){ idx=i; break; }
+            final int target=idx;
+            if(target<livePanelList.getFirstVisiblePosition()
+                    || target>livePanelList.getLastVisiblePosition())
+                livePanelList.setSelectionFromTop(target,dp(160));
+            livePanelList.post(()->{
+                if(!livePanelOpen()) return;
+                int child=target-livePanelList.getFirstVisiblePosition();
+                View row=(child>=0&&child<livePanelList.getChildCount())
+                    ?livePanelList.getChildAt(child):null;
+                if(row==null && livePanelList.getChildCount()>0)
+                    row=livePanelList.getChildAt(0);
+                if(row!=null){
+                    row.setFocusableInTouchMode(true);
+                    if(!row.requestFocusFromTouch()) row.requestFocus();
+                } else focusPanelMenu();
+            });
+        });
     }
     void hideSystemUi(){
         getWindow().getDecorView().setSystemUiVisibility(
@@ -2373,6 +2603,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed(){
+        if(livePanelOpen()){ closeLivePanel(); return; }
         if(rootFrame.findViewWithTag("playError")!=null){ removePlayError(); return; }
         View o=rootFrame.findViewWithTag("overlay");
         if(o!=null){ saveProgress(); returnFromOverlay(); return; }
@@ -2535,6 +2766,7 @@ public class MainActivity extends Activity {
                 // notifyDataSetChanged puede reciclar la fila enfocada y
                 // perder el foco: restaurar el mismo canal si se perdio.
                 restoreFocusAfterRebuild("item:"+it.key());
+                if(onChannelPicked!=null) onChannelPicked.run();
             });
             rowL.setLayoutParams(new AbsListView.LayoutParams(-1,dp(64)));
             return rowL;
