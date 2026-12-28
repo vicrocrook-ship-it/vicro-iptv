@@ -36,8 +36,9 @@ public class VicroPlayerView extends FrameLayout {
     void setControlsListener(java.util.function.Consumer<Boolean> l){ controlsListener=l; }
     private final Runnable hide=new Runnable(){
         @Override public void run(){
-            if(player!=null&&!player.isPlaying()){
-                // Pausado: controles visibles; rechequear tras reanudar.
+            if(player!=null&&!player.isPlaying()&&!player.getPlayWhenReady()){
+                // Pausado de verdad: controles visibles; rechequear tras
+                // reanudar. En buffering con playWhenReady si se ocultan.
                 h.postDelayed(this,3500); return;
             }
             boolean hadFocus=controls.hasFocus();
