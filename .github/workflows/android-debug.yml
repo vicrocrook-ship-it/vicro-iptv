@@ -1,7 +1,7 @@
 name: Android Debug APK
 on:
   push:
-    branches: [vicro-native-rebuild]
+    branches: [vicro-native-rebuild, vicro-tvbox]
   workflow_dispatch:
 permissions:
   contents: read
