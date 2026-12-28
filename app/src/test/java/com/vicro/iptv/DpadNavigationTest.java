@@ -166,6 +166,11 @@ public class DpadNavigationTest {
         shadowOf(a).setCurrentFocus(chip);
         a.lastInputWasKey = true; chip.performClick(); idle(a);
         View f = focused(chips);
+        System.out.println("::error title=chipDiag::focused=" + f
+            + " child0focused=" + chips.getChildAt(0).isFocused()
+            + " child1focused=" + chips.getChildAt(1).isFocused()
+            + " child1tag=" + chips.getChildAt(1).getTag()
+            + " touch=" + chips.isInTouchMode() + " isTv=" + a.isTv());
         assertNotNull(f);
         assertEquals("chip:2", f.getTag());
     }
