@@ -6,6 +6,7 @@ import android.view.*;
 import android.widget.*;
 import androidx.media3.common.*;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.ui.SubtitleView;
 
 /** Vista de reproductor propia sobre ExoPlayer Media3: superficie + controles. */
 public class VicroPlayerView extends FrameLayout {
@@ -16,21 +17,36 @@ public class VicroPlayerView extends FrameLayout {
     private final Button playBtn;
     private final SeekBar seek;
     private final TextView time;
+    private final SubtitleView subtitleView;
     private boolean seeking=false, controlsVisible=true;
+    private int videoWidth=0, videoHeight=0;
+    private float pixelRatio=1f;
     private final android.os.Handler h=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable tick=new Runnable(){
         @Override public void run(){ update(); h.postDelayed(this,500); }
     };
     private final Runnable hide=new Runnable(){
-        @Override public void run(){ if(player!=null&&player.isPlaying()) setControls(false); }
+        @Override public void run(){
+            // Nunca ocultar con un control enfocado: el foco caeria a GONE.
+            if(controls.hasFocus()){ h.postDelayed(this,3500); return; }
+            if(player!=null&&player.isPlaying()) setControls(false);
+        }
     };
     int dp(int v){ return Math.round(v*getResources().getDisplayMetrics().density); }
 
     public VicroPlayerView(Context c){
         super(c);
         setBackgroundColor(Color.BLACK); setKeepScreenOn(true);
+        setFocusable(true); setFocusableInTouchMode(false);
+        setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
         surface=new SurfaceView(c);
+        surface.setFocusable(false); surface.setClickable(false);
         addView(surface,new LayoutParams(-1,-1,Gravity.CENTER));
+        // Subtitulos reales: vista que pinta los cues de Media3 (antes la
+        // pista se podia elegir pero nada la presentaba en pantalla).
+        subtitleView=new SubtitleView(c);
+        subtitleView.setFocusable(false); subtitleView.setClickable(false);
+        addView(subtitleView,new LayoutParams(-1,-1));
         buffering=new ProgressBar(c);
         addView(buffering,new LayoutParams(dp(56),dp(56),Gravity.CENTER));
         controls=new LinearLayout(c); controls.setOrientation(LinearLayout.HORIZONTAL);
@@ -40,14 +56,28 @@ public class VicroPlayerView extends FrameLayout {
             new int[]{Color.TRANSPARENT,0xCC000000});
         controls.setBackground(bg);
         playBtn=new Button(c); playBtn.setText("⏸"); playBtn.setTextSize(20);
-        playBtn.setTextColor(Color.WHITE); playBtn.setBackgroundColor(Color.TRANSPARENT);
+        playBtn.setTextColor(Color.WHITE);
+        GradientDrawable pf=new GradientDrawable(); pf.setCornerRadius(dp(12));
+        pf.setColor(0x66000000); pf.setStroke(dp(3),0xFF9B7BFF);
+        GradientDrawable pn=new GradientDrawable(); pn.setCornerRadius(dp(12));
+        pn.setColor(Color.TRANSPARENT);
+        android.graphics.drawable.StateListDrawable pst=new android.graphics.drawable.StateListDrawable();
+        pst.addState(new int[]{android.R.attr.state_focused},pf);
+        pst.addState(new int[]{},pn);
+        playBtn.setBackground(pst);
+        playBtn.setFocusable(true); playBtn.setFocusableInTouchMode(false);
+        playBtn.setContentDescription("Reproducir o pausar");
         playBtn.setOnClickListener(v->{ if(player!=null){ if(player.isPlaying())player.pause(); else player.play(); update(); showControls(); }});
         controls.addView(playBtn,new LinearLayout.LayoutParams(dp(56),dp(52)));
         time=new TextView(c); time.setTextColor(Color.WHITE); time.setTextSize(12);
         controls.addView(time);
         seek=new SeekBar(c); seek.setMax(1000); // sin esto el seek solo llegaba al 10%
+        seek.setFocusable(true); seek.setFocusableInTouchMode(false);
+        seek.setContentDescription("Buscar en el video");
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar s,int p,boolean fromUser){}
+            public void onProgressChanged(SeekBar s,int p,boolean fromUser){
+                if(fromUser && !s.isInTouchMode()){ /* D-pad: commit en dispatch */ }
+            }
             public void onStartTrackingTouch(SeekBar s){ seeking=true; }
             public void onStopTrackingTouch(SeekBar s){
                 seeking=false;
@@ -64,7 +94,12 @@ public class VicroPlayerView extends FrameLayout {
         if(p!=null){
             p.setVideoSurfaceView(surface);
             p.addListener(new Player.Listener(){
-                @Override public void onVideoSizeChanged(VideoSize vs){ requestLayout(); }
+                @Override public void onVideoSizeChanged(VideoSize vs){
+                    handleVideoSize(vs.width,vs.height,vs.pixelWidthHeightRatio);
+                }
+                @Override public void onCues(CueGroup cueGroup){
+                    subtitleView.setCues(cueGroup.cues);
+                }
                 @Override public void onPlaybackStateChanged(int s){ update(); }
                 @Override public void onIsPlayingChanged(boolean playing){ update(); }
             });
@@ -72,10 +107,72 @@ public class VicroPlayerView extends FrameLayout {
         h.removeCallbacks(tick); h.post(tick);
         showControls();
     }
+    /** Relacion de aspecto real (incl. anamorfico): la superficie se
+     *  encuadra centrada sin estirar 4:3/vertical; el resto es negro. */
+    void handleVideoSize(int w,int h,float ratio){
+        videoWidth=w; videoHeight=h; pixelRatio=ratio>0?ratio:1f;
+        requestLayout();
+    }
+    @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+        super.onLayout(changed,l,t,r,b);
+        int W=r-l,H=b-t;
+        if(W<=0||H<=0||videoWidth<=0||videoHeight<=0) return;
+        float aspect=(videoWidth*pixelRatio)/videoHeight;
+        int w=W,h=Math.round(W/aspect);
+        if(h>H){ h=H; w=Math.round(H*aspect); }
+        int left=(W-w)/2, top=(H-h)/2;
+        surface.layout(left,top,left+w,top+h);
+        subtitleView.layout(left,top,left+w,top+h);
+    }
+    boolean isVod(){
+        return player!=null && !player.isCurrentMediaItemLive()
+            && player.getDuration()>0
+            && player.getDuration()!=androidx.media3.common.C.TIME_UNSET;
+    }
+    void seekBy(long deltaMs){
+        if(!isVod()) return;
+        long target=Math.max(0,Math.min(player.getDuration()-1000,
+            player.getCurrentPosition()+deltaMs));
+        player.seekTo(target);
+        update(); showControls();
+    }
+    /** Controles D-pad del reproductor. OK muestra controles; flechas
+     *  buscan en VOD; FF/REW saltan 30s. Media3/FFmpeg intactos. */
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        if(event.getAction()==KeyEvent.ACTION_DOWN){
+            switch(event.getKeyCode()){
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_ENTER:
+                case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                    if(!controlsVisible){
+                        showControls(); playBtn.requestFocus(); return true;
+                    }
+                    break; // visible: OK activa el control enfocado
+                case KeyEvent.KEYCODE_DPAD_LEFT:
+                    if(isVod()){ seekBy(-10000); return true; }
+                    showControls(); break;
+                case KeyEvent.KEYCODE_DPAD_RIGHT:
+                    if(isVod()){ seekBy(10000); return true; }
+                    showControls(); break;
+                case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                    seekBy(30000); return true;
+                case KeyEvent.KEYCODE_MEDIA_REWIND:
+                    seekBy(-30000); return true;
+                case KeyEvent.KEYCODE_DPAD_UP:
+                case KeyEvent.KEYCODE_DPAD_DOWN:
+                    showControls(); break;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+    boolean controlsAreVisible(){ return controlsVisible; }
     void setControls(boolean v){ controlsVisible=v; controls.setVisibility(v?VISIBLE:GONE); }
     void showControls(){
         setControls(true);
         h.removeCallbacks(hide); h.postDelayed(hide,3500);
+    }
+    void showControlsAndFocus(){
+        showControls(); playBtn.requestFocus();
     }
     static String fmt(long ms){
         if(ms<0)ms=0; long s=ms/1000;

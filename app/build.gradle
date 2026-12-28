@@ -7,7 +7,7 @@ android {
         applicationId "com.vicro.iptv"
         minSdk 26
         targetSdk 34
-        versionCode 15
+        versionCode 16
         versionName "2.9-tvbox"
         ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
     }
@@ -30,6 +30,7 @@ dependencies {
     implementation "androidx.media3:media3-exoplayer-hls:1.5.0"
     implementation "androidx.media3:media3-exoplayer-dash:1.5.0"
     implementation "androidx.media3:media3-datasource:1.5.0"
+    implementation "androidx.media3:media3-ui:1.5.0" // SubtitleView: pintar subtitulos
     implementation "org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1"
     implementation "androidx.exifinterface:exifinterface:1.3.7"
     implementation "androidx.recyclerview:recyclerview:1.3.2"

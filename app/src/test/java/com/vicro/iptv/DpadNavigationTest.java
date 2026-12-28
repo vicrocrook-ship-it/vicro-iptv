@@ -167,4 +167,29 @@ public class DpadNavigationTest {
         assertFalse(((Button) h[3]).isFocusable());
         assertTrue(((Button) h[3]).isClickable());
     }
+
+    @Test public void playerDpadShowsControlsAndAspectFits() {
+        MainActivity a = activity();
+        VicroPlayerView pv = new VicroPlayerView(a);
+        a.rootFrame.addView(pv, new FrameLayout.LayoutParams(1920, 1080));
+        pv.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+                   View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        pv.layout(0, 0, 1920, 1080);
+        pv.setControls(false);
+        assertFalse(pv.controlsAreVisible());
+        pv.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER));
+        assertTrue("OK no mostro controles", pv.controlsAreVisible());
+        // 4:3 en pantalla 16:9: superficie centrada sin estirar
+        pv.handleVideoSize(720, 576, 1.0667f); // PAL anamorfico ~4:3
+        pv.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+                   View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        pv.layout(0, 0, 1920, 1080);
+        View surface = pv.getChildAt(0);
+        float aspect = (float) surface.getWidth() / surface.getHeight();
+        assertTrue("aspecto estirado: " + aspect, aspect > 1.25f && aspect < 1.42f);
+        assertTrue(surface.getLeft() > 0);
+        // Flechas sin player VOD no explotan
+        pv.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT));
+        pv.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD));
+    }
 }

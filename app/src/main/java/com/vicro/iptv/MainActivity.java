@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
     String lastVideoCodec="", lastAudioCodec="";
     boolean inShell=false, pinUnlocked=false, fullscreenOpen=false;
     // Fase 2 TV Box: foco de origen del overlay y mapa vista->item (MENU/long-OK favorito)
-    final java.util.Deque<View> overlayReturnFocus=new java.util.ArrayDeque<>();
+    final java.util.List<View> overlayReturnFocus=new java.util.ArrayList<>(); // admite null (sin foco origen)
     final Map<View,Models.Item> focusItems=new java.util.WeakHashMap<>();
     String pendingFocusKey=null;
     HandlerLike ticker=new HandlerLike();
@@ -1610,7 +1610,7 @@ public class MainActivity extends Activity {
         View old=rootFrame.findViewWithTag("overlay");
         if(old==null){
             View cur=getCurrentFocus();
-            overlayReturnFocus.push(cur); // origen a restaurar al cerrar (puede ser null)
+            overlayReturnFocus.add(cur); // origen a restaurar al cerrar (puede ser null)
         }
         // Si ya habia overlay (ficha->fullscreen, buscador->ficha) se conserva
         // el origen original: cerrar vuelve a la pantalla de fondo, no a una
@@ -1640,7 +1640,7 @@ public class MainActivity extends Activity {
             saveProgress();
             try{ player.pause(); }catch(Throwable ignored){}
         }
-        View origin=overlayReturnFocus.isEmpty()?null:overlayReturnFocus.pop();
+        View origin=overlayReturnFocus.isEmpty()?null:overlayReturnFocus.remove(overlayReturnFocus.size()-1);
         String key=focusKey(origin);
         rootFrame.post(()->{
             try{
