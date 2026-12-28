@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     final java.util.List<View> overlayReturnFocus=new java.util.ArrayList<>(); // admite null (sin foco origen)
     final Map<View,Models.Item> focusItems=new java.util.WeakHashMap<>();
     String pendingFocusKey=null;
+    String liveEntryDebug="";
     boolean lastInputWasKey=false;
     // Fase 2.1 auditoria: long-OK explicito sobre tarjetas/filas.
     View okDownView=null; Models.Item okDownItem=null; boolean okLongFired=false;
@@ -257,7 +258,13 @@ public class MainActivity extends Activity {
                         View row=((ListView)lv).getChildAt(0);
                         if(row!=null && row.isFocusable()){
                             ((ListView)lv).setSelection(((ListView)lv).getFirstVisiblePosition());
-                            if(!row.requestFocusFromTouch()) row.requestFocus();
+                            boolean ok1=row.requestFocusFromTouch();
+                            boolean ok2=ok1||row.requestFocus();
+                            liveEntryDebug="chip="+tag+" ok1="+ok1+" ok2="+ok2
+                                +" rowFocused="+row.isFocused()
+                                +" rowVis="+row.getVisibility()+" rowEnabled="+row.isEnabled()
+                                +" lvDesc="+lv.getDescendantFocusability()
+                                +" touch="+row.isInTouchMode();
                             return true;
                         }
                     }
