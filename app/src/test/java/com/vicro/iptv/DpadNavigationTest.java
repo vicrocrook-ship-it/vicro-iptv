@@ -734,6 +734,25 @@ public class DpadNavigationTest {
         assertNotNull("sin chip Ecuador", chip);
         assertTrue(chip.requestFocusFromTouch()); idle(a);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        // Diag: estado de foco justo tras elegir pais, antes de bajar.
+        java.util.List<View> focPre = new ArrayList<>();
+        collectFocused(a.rootFrame, focPre);
+        StringBuilder diagPre = new StringBuilder(" pre=[");
+        for (View v : focPre) diagPre.append(v.getClass().getSimpleName())
+            .append("/").append(v.getTag()).append(" ");
+        diagPre.append("] cats=").append(a.liveShowCats)
+            .append(" group=").append(a.liveGroup)
+            .append(" shadow=").append(shadowOf(a).getCurrentFocus() == null
+                ? "null" : String.valueOf(shadowOf(a).getCurrentFocus().getTag()));
+        View chipsPre = a.rootFrame.findViewWithTag("liveChips");
+        if (chipsPre instanceof ViewGroup) {
+            diagPre.append(" chips=[");
+            ViewGroup cg = (ViewGroup) chipsPre;
+            for (int i = 0; i < cg.getChildCount(); i++)
+                diagPre.append(cg.getChildAt(i).getTag())
+                    .append(cg.getChildAt(i).isFocused() ? "*" : "").append(" ");
+            diagPre.append("]");
+        }
         String entered = downUntilItem(a);
         View fdiag = focused(a.rootFrame);
         android.widget.ListView lvdiag =
@@ -748,7 +767,8 @@ public class DpadNavigationTest {
               && lvdiag.getChildAt(0).isFocused())
             + " child0cd=" + (lvdiag != null && lvdiag.getChildCount() > 0
               ? lvdiag.getChildAt(0).getContentDescription() : null)
-            + " overlay=" + (a.rootFrame.findViewWithTag("overlay") != null),
+            + " overlay=" + (a.rootFrame.findViewWithTag("overlay") != null)
+            + diagPre,
             "ec0", entered);
         // Vertical en orden y de vuelta
         press(a, KeyEvent.KEYCODE_DPAD_DOWN); assertEquals("ec1", focusedItemId(a));
