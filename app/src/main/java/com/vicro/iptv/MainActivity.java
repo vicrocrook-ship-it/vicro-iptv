@@ -71,6 +71,8 @@ public class MainActivity extends Activity {
     static class HandlerLike{ android.os.Handler h=new android.os.Handler(android.os.Looper.getMainLooper()); }
 
     int dp(int v){ return Math.round(v*getResources().getDisplayMetrics().density); }
+    int heightDp(){ int h=getResources().getConfiguration().screenHeightDp;
+        return h>0?h:Math.round(getResources().getDisplayMetrics().heightPixels/getResources().getDisplayMetrics().density); }
     int widthDp(){ int w=getResources().getConfiguration().screenWidthDp;
         return w>0?w:Math.round(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density); }
     /** Logo profesional aprobado (V dorada con play) en splash/login/cabecera. */
@@ -1407,24 +1409,55 @@ public class MainActivity extends Activity {
             root.addView(left,new LinearLayout.LayoutParams(-1,0,1));
         }
         // Video (derecha en TV, arriba en vertical)
+        if(twoCol) right.setPadding(dp(24),dp(20),dp(24),dp(16));
         FrameLayout videoBox=new FrameLayout(this); videoBox.setBackgroundColor(Color.BLACK); videoBox.setTag("liveVideoBox");
+        videoBox.setBackground(round(Color.BLACK,12));
+        videoBox.setClipToOutline(true);
         attachPlayer(videoBox);
+        if(nowPlaying==null||!"live".equals(nowPlaying.type)){
+            TextView empty=tv("▶\nElige un canal para ver",18,MUT,true);
+            empty.setGravity(Gravity.CENTER); empty.setTag("liveEmpty");
+            videoBox.addView(empty,new FrameLayout.LayoutParams(-1,-1));
+        }
         Button fs=btn("⛶",false);
         fs.setOnClickListener(v->{ if(nowPlaying!=null) openFullscreen(nowPlaying,nowUrl); else toast("Elige un canal primero"); });
         FrameLayout.LayoutParams fsp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
         fsp.setMargins(0,dp(8),dp(8),0); videoBox.addView(fs,fsp);
-        if(twoCol) right.addView(videoBox,new LinearLayout.LayoutParams(-1,0,1));
+        if(twoCol){
+            int wd2=widthDp();
+            int railW=wd2<900?72:152, chW=wd2<900?340:(wd2>=1200?460:420);
+            int videoW=Math.max(280,wd2-railW-chW-48);
+            int vh2=Math.min(videoW*9/16,Math.max(180,heightDp()*58/100));
+            right.addView(videoBox,new LinearLayout.LayoutParams(-1,dp(vh2)));
+        }
         else {
             int vh=Math.round(getResources().getDisplayMetrics().widthPixels*9f/16f);
             right.addView(videoBox,new LinearLayout.LayoutParams(-1,vh));
         }
         // Ahora suena + EPG bajo el video
-        TextView now=tv(nowPlaying!=null&&nowPlaying.type.equals("live")?"📺 "+nowPlaying.name:"Elige un canal para ver",16,TXT,true);
-        now.setPadding(dp(16),dp(10),dp(16),0); now.setTag("nowLabel"); now.setMaxLines(1);
+        TextView now=tv(nowPlaying!=null&&nowPlaying.type.equals("live")?nowPlaying.name:"TV en vivo",20,TXT,true);
+        now.setPadding(0,dp(14),0,0); now.setTag("nowLabel"); now.setMaxLines(1);
         now.setEllipsize(TextUtils.TruncateAt.END); right.addView(now);
-        TextView epg=tv("",13,MUT,false); epg.setPadding(dp(16),dp(2),dp(16),dp(6)); epg.setTag("epgLabel");
+        TextView epg=tv("",13,MUT,false); epg.setPadding(0,dp(4),0,dp(10)); epg.setTag("epgLabel");
         epg.setMaxLines(2); right.addView(epg);
         if(nowPlaying!=null&&nowPlaying.type.equals("live")) loadEpg(nowPlaying,epg);
+        if(twoCol){
+            LinearLayout actions=new LinearLayout(this); actions.setOrientation(LinearLayout.HORIZONTAL);
+            Button aFs=btn("⛶ Pantalla completa",true); aFs.setTag("liveActionFs");
+            aFs.setOnClickListener(v->{ if(nowPlaying!=null) openFullscreen(nowPlaying,nowUrl); else toast("Elige un canal primero"); });
+            actions.addView(aFs,new LinearLayout.LayoutParams(-2,dp(44)));
+            Button aGuide=btn("🗓 Guía",false); aGuide.setTag("liveActionGuide");
+            aGuide.setOnClickListener(v->showGuide());
+            LinearLayout.LayoutParams agp=new LinearLayout.LayoutParams(-2,dp(44)); agp.leftMargin=dp(10);
+            actions.addView(aGuide,agp);
+            Button aFav=btn(nowPlaying!=null&&store.isFav(nowPlaying)?"❤️ Favorito":"🤍 Favorito",false);
+            aFav.setTag("liveActionFav");
+            aFav.setOnClickListener(v->{ if(nowPlaying!=null){ boolean n=store.toggleFav(nowPlaying);
+                aFav.setText(n?"❤️ Favorito":"🤍 Favorito"); } else toast("Elige un canal primero"); });
+            LinearLayout.LayoutParams afp=new LinearLayout.LayoutParams(-2,dp(44)); afp.leftMargin=dp(10);
+            actions.addView(aFav,afp);
+            right.addView(actions);
+        }
         // Buscador + guia/favoritos (columna de canales, compacto)
         // Cabecera en 2 filas: buscador+iconos / una fila de chips.
         LinearLayout tools=new LinearLayout(this); tools.setOrientation(LinearLayout.HORIZONTAL);
@@ -1459,7 +1492,10 @@ public class MainActivity extends Activity {
         retry.setOnClickListener(v->{ liveLoadState="loading"; liveLoadError=""; showLive(); loadAll(); });
         LinearLayout retryRow=new LinearLayout(this); retryRow.setPadding(dp(12),0,dp(12),dp(8));
         retryRow.addView(retry); left.addView(retryRow);
-        ListView rv=new ListView(this); rv.setDivider(null); rv.setCacheColorHint(Color.TRANSPARENT);
+        ListView rv=new ListView(this);
+        android.graphics.drawable.ColorDrawable hair=new android.graphics.drawable.ColorDrawable(0xFF1C2742);
+        rv.setDivider(hair); rv.setDividerHeight(Math.max(1,dp(1)/2));
+        rv.setCacheColorHint(Color.TRANSPARENT);
         rv.setTag("liveList");
         rv.setItemsCanFocus(false); rv.setFocusable(false); // La fila es la parada D-pad; corazon solo tactil/long-OK/MENU.
         rv.setChoiceMode(ListView.CHOICE_MODE_NONE);
@@ -2391,33 +2427,46 @@ public class MainActivity extends Activity {
             } else {
                 rowL=new LinearLayout(MainActivity.this); rowL.setOrientation(LinearLayout.HORIZONTAL);
                 rowL.setGravity(Gravity.CENTER_VERTICAL);
-                rowL.setPadding(dp(10),dp(8),dp(10),dp(8));
+                rowL.setPadding(dp(16),0,dp(12),0);
                 rowL.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS); // fila = unica parada D-pad
-                TextView num=tv("",14,ORANGE2,true); num.setClickable(false); num.setFocusable(false); num.setGravity(Gravity.CENTER);
-                rowL.addView(num,new LinearLayout.LayoutParams(dp(44),-2));
+                TextView num=tv("",14,MUT,true); num.setClickable(false); num.setFocusable(false); num.setGravity(Gravity.CENTER);
+                rowL.addView(num,new LinearLayout.LayoutParams(dp(40),-2));
                 ImageView img=new ImageView(MainActivity.this);
                 img.setClickable(false); img.setFocusable(false);
-                img.setScaleType(ImageView.ScaleType.FIT_CENTER); img.setBackground(round(PANEL2,8));
-                rowL.addView(img,new LinearLayout.LayoutParams(dp(56),dp(42)));
-                TextView name=tv("",15,TXT,false); name.setClickable(false); name.setFocusable(false);
-                name.setMaxLines(2); name.setPadding(dp(12),0,dp(8),0);
-                rowL.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+                img.setScaleType(ImageView.ScaleType.FIT_CENTER); img.setBackground(round(0xFF1A2438,8));
+                LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(dp(64),dp(44)); ilp.leftMargin=dp(6);
+                rowL.addView(img,ilp);
+                LinearLayout texts=new LinearLayout(MainActivity.this); texts.setOrientation(LinearLayout.VERTICAL);
+                texts.setPadding(dp(14),0,dp(8),0);
+                TextView name=tv("",16,TXT,true); name.setClickable(false); name.setFocusable(false);
+                name.setMaxLines(1); name.setEllipsize(TextUtils.TruncateAt.END);
+                texts.addView(name);
+                TextView sub=tv("",12,MUT,false); sub.setClickable(false); sub.setFocusable(false);
+                sub.setMaxLines(1); sub.setEllipsize(TextUtils.TruncateAt.END);
+                texts.addView(sub);
+                rowL.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
                 Button fav=new Button(MainActivity.this);
                 fav.setBackground(focusBg(Color.TRANSPARENT,12));
                 fav.setFocusable(false); fav.setFocusableInTouchMode(false); fav.setClickable(true); // corazon tactil
                 fav.setContentDescription("Favorito");
-                rowL.addView(fav,new LinearLayout.LayoutParams(dp(48),dp(48)));
-                h=new Object[]{num,img,name,fav};
+                rowL.addView(fav,new LinearLayout.LayoutParams(dp(40),dp(40)));
+                h=new Object[]{num,img,name,fav,sub};
                 rowL.setTag(h);
             }
             boolean playing=nowPlaying!=null&&"live".equals(nowPlaying.type)&&nowPlaying.id!=null&&nowPlaying.id.equals(it.id);
             rowL.setBackground(focusBg(playing?PANEL2:PANEL,12));
             ((TextView)h[0]).setText(String.valueOf(it.num>0?it.num:p+1));
+            String catName="TV en vivo";
+            for(Models.Category c:liveCats) if(c.id!=null&&c.id.equals(it.categoryId)){ catName=c.name; break; }
+            ((TextView)h[4]).setText(playing?"▶ Reproduciendo":catName);
             TextView name=(TextView)h[2];
             name.setText((playing?"▶ ":"")+it.name);
             name.setTextColor(playing?ORANGE2:TXT);
             Button fav=(Button)h[3];
-            fav.setText(store.isFav(it)?"❤️":"🤍");
+            boolean isFav=store.isFav(it);
+            fav.setText(isFav?"❤️":"🤍");
+            fav.setVisibility(isFav?View.VISIBLE:View.INVISIBLE);
+            rowL.setOnFocusChangeListener((v,has)->fav.setVisibility(isFav||has?View.VISIBLE:View.INVISIBLE));
             fav.setOnClickListener(v->{ boolean n=store.toggleFav(it); fav.setText(n?"❤️":"🤍");
                 toast(n?"❤️ Añadido a favoritos":"Quitado de favoritos"); });
             ImageLoader.get(MainActivity.this).load(it.icon,(ImageView)h[1],dp(112),dp(84));
@@ -2431,12 +2480,14 @@ public class MainActivity extends Activity {
             focusItems.put(rowL,it);
             rowL.setOnLongClickListener(v->{ toggleFavFromFocus(v,it); return true; });
             rowL.setOnClickListener(v->{
+                View empty=rootFrame.findViewWithTag("liveEmpty");
+                if(empty!=null) empty.setVisibility(View.GONE);
                 playUrl(it,urlFor(it),true);
                 nowPlaying=it;
                 if(parent instanceof ListView && ((ListView)parent).getAdapter()!=null)
                     ((BaseAdapter)((ListView)parent).getAdapter()).notifyDataSetChanged();
             });
-            rowL.setLayoutParams(new AbsListView.LayoutParams(-1,-2));
+            rowL.setLayoutParams(new AbsListView.LayoutParams(-1,dp(64)));
             return rowL;
         }
     }
