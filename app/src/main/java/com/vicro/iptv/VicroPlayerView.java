@@ -7,6 +7,7 @@ import android.widget.*;
 import androidx.media3.common.*;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.SubtitleView;
+import androidx.media3.common.text.CueGroup;
 
 /** Vista de reproductor propia sobre ExoPlayer Media3: superficie + controles. */
 public class VicroPlayerView extends FrameLayout {
