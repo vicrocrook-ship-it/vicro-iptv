@@ -12,6 +12,9 @@ import androidx.recyclerview.widget.RecyclerView;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import org.junit.Test;
+import org.junit.Rule;
+import org.junit.rules.TestWatcher;
+import org.junit.runner.Description;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
@@ -28,6 +31,12 @@ import static org.robolectric.Shadows.shadowOf;
 @Config(sdk = 34, qualifiers = "w1920dp-h1080dp-land-television")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class DpadNavigationTest {
+    @Rule public TestWatcher watcher = new TestWatcher() {
+        @Override protected void failed(Throwable e, Description d) {
+            System.out.println("::error title=DpadNavigationTest." + d.getMethodName() + "::"
+                + String.valueOf(e).replace("\n", " | "));
+        }
+    };
 
     private Models.Item item(String id, String type) {
         Models.Item it = new Models.Item();
