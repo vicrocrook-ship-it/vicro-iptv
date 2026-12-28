@@ -137,7 +137,7 @@ public class MainActivity extends Activity {
             View target=findPreferredFocusable(root);
             if(target==null) target=findFocusable(root,true);
             if(target==null) target=findFocusable(root,false);
-            if(target!=null){ if(isTv()) target.requestFocusFromTouch(); else target.requestFocus(); }
+            if(target!=null){ if(isTv()||lastInputWasKey) target.requestFocusFromTouch(); else target.requestFocus(); }
         });
     }
     boolean isDescendant(View root,View v){
@@ -200,7 +200,7 @@ public class MainActivity extends Activity {
     }
     boolean restoreFocusByKey(View root,String key){
         View t=findByFocusKey(root,key);
-        if(t!=null){ if(isTv()) t.requestFocusFromTouch(); else t.requestFocus(); return true; }
+        if(t!=null){ if(isTv()||lastInputWasKey) t.requestFocusFromTouch(); else t.requestFocus(); return true; }
         return false;
     }
     /** Tras reconstruir (chips/adapter/refresco/red) restaura el elemento
@@ -1667,7 +1667,7 @@ public class MainActivity extends Activity {
                         && isDescendant(rootFrame,cur)
                         && !(content!=null && !isDescendant(content,cur)
                              && bottomNav!=null && !isDescendant(bottomNav,cur))) return;
-                if(origin!=null && origin.isShown() && (isTv()?origin.requestFocusFromTouch():origin.requestFocus())) return;
+                if(origin!=null && origin.isShown() && ((isTv()||lastInputWasKey)?origin.requestFocusFromTouch():origin.requestFocus())) return;
                 if(key!=null && content!=null && restoreFocusByKey(content,key)) return;
                 if(key!=null && bottomNav!=null && restoreFocusByKey(bottomNav,key)) return;
                 if(content!=null) focusFirst(content);
