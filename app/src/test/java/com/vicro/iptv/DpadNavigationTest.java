@@ -671,4 +671,113 @@ public class DpadNavigationTest {
         assertEquals("pelicula", MainActivity.norm("Película"));
         assertEquals("", MainActivity.norm(null));
     }
+
+    // ---------- Navegacion vertical de canales (fallo fisico Ecuador) ----------
+    private void press(MainActivity a, int code) {
+        shadowOf(a).setCurrentFocus(focused(a.rootFrame));
+        key(a, code);
+        shadowOf(a).setCurrentFocus(focused(a.rootFrame));
+    }
+    private String focusedItemId(MainActivity a) {
+        View f = focused(a.rootFrame);
+        if (f == null || f.getContentDescription() == null) return null;
+        String cd = f.getContentDescription().toString();
+        return cd.startsWith("item:live:") ? cd.substring("item:live:".length()) : null;
+    }
+    private String downUntilItem(MainActivity a) {
+        for (int i = 0; i < 8 && focusedItemId(a) == null; i++)
+            press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        return focusedItemId(a);
+    }
+
+    @Test public void liveDpadEntersListAndMovesVertically() {
+        MainActivity a = activity();
+        Models.Category ec = new Models.Category();
+        ec.id = "ec1"; ec.name = "EC | ECUADOR";
+        a.liveCats.add(ec);
+        for (int i = 0; i < 24; i++) {
+            Models.Item it = named("ec" + i, "live");
+            it.categoryId = "ec1"; it.ext = "ts";
+            a.live.add(it);
+        }
+        a.liveLoadState = "ready";
+        View root = liveAt(a, 1920, 1080);
+        android.widget.ListView lv =
+            (android.widget.ListView) root.findViewWithTag("liveList");
+        assertTrue("itemsCanFocus bloquea las filas", lv.getItemsCanFocus());
+        assertEquals(ViewGroup.FOCUS_AFTER_DESCENDANTS, lv.getDescendantFocusability());
+        assertFalse(lv.isFocusable());
+        assertTrue(lv.getChildAt(0).isFocusable());
+
+        // Chip Ecuador -> OK pasa a categorias -> ABAJO entra a la lista
+        View chip = a.rootFrame.findViewWithTag("chip:ecuador");
+        assertNotNull("sin chip Ecuador", chip);
+        assertTrue(chip.requestFocusFromTouch()); idle(a);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("ec0", downUntilItem(a));
+        // Vertical en orden y de vuelta
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN); assertEquals("ec1", focusedItemId(a));
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN); assertEquals("ec2", focusedItemId(a));
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN); assertEquals("ec3", focusedItemId(a));
+        press(a, KeyEvent.KEYCODE_DPAD_UP);   assertEquals("ec2", focusedItemId(a));
+        // Pasar el borde visible: scroll sin perder el foco
+        int visible = lv.getChildCount();
+        for (int i = 0; i < 16; i++) press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        String deep = focusedItemId(a);
+        assertNotNull("foco perdido al desplazar la lista", deep);
+        assertTrue("no paso el borde visible: " + deep,
+            Integer.parseInt(deep.substring(2)) >= visible);
+
+        // OK corto reproduce exactamente el canal enfocado y conserva foco
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertNotNull(a.nowPlaying);
+        assertEquals(deep, a.nowPlaying.id);
+        assertEquals("foco perdido tras OK", deep, focusedItemId(a));
+
+        // OK largo: favorito sin cambiar de canal; MENU lo revierte
+        Models.Item deepItem = null;
+        for (Models.Item it : a.live) if (it.id.equals(deep)) deepItem = it;
+        boolean favBefore = a.store.isFav(deepItem);
+        long t = android.os.SystemClock.uptimeMillis();
+        shadowOf(a).setCurrentFocus(focused(a.rootFrame));
+        a.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN,
+            KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        shadowOf(Looper.getMainLooper()).idleFor(700, TimeUnit.MILLISECONDS);
+        a.dispatchKeyEvent(new KeyEvent(t, t + 700, KeyEvent.ACTION_UP,
+            KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        idle(a);
+        assertEquals(!favBefore, a.store.isFav(deepItem));
+        assertEquals(deep, a.nowPlaying.id);
+        press(a, KeyEvent.KEYCODE_MENU);
+        assertEquals(favBefore, a.store.isFav(deepItem));
+
+        // Categoria: chip de la categoria -> ABAJO entra a su primera fila
+        root = liveAt(a, 1920, 1080);
+        View catChip = a.rootFrame.findViewWithTag("chip:ec1");
+        assertNotNull(catChip);
+        assertTrue(catChip.requestFocusFromTouch()); idle(a);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("ec0", downUntilItem(a));
+
+        // Busqueda: solo el canal filtrado y ABAJO entra a el
+        a.liveQuery = "titulo ec5";
+        root = liveAt(a, 1920, 1080);
+        View allChip = a.rootFrame.findViewWithTag("chip:all");
+        assertTrue(allChip.requestFocusFromTouch()); idle(a);
+        assertEquals("ec5", downUntilItem(a));
+        // Sin resultados: lista oculta, el foco no entra en ella
+        a.liveQuery = "zzz-sin-canal";
+        root = liveAt(a, 1920, 1080);
+        assertEquals(View.GONE, root.findViewWithTag("liveList").getVisibility());
+        a.liveQuery = "";
+
+        // Favoritos: ABAJO entra al primer favorito filtrado
+        if (!a.store.isFav(a.live.get(2))) a.store.toggleFav(a.live.get(2));
+        a.liveFavOnly = true;
+        root = liveAt(a, 1280, 720);
+        allChip = a.rootFrame.findViewWithTag("chip:all");
+        assertTrue(allChip.requestFocusFromTouch()); idle(a);
+        assertEquals("ec2", downUntilItem(a));
+        a.liveFavOnly = false;
+    }
 }

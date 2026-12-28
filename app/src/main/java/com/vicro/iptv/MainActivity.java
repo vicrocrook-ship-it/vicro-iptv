@@ -1461,7 +1461,14 @@ public class MainActivity extends Activity {
         rv.setDivider(hair); rv.setDividerHeight(Math.max(1,dp(1)/2));
         rv.setCacheColorHint(Color.TRANSPARENT);
         rv.setTag("liveList");
-        rv.setItemsCanFocus(false); rv.setFocusable(false); // La fila es la parada D-pad; corazon solo tactil/long-OK/MENU.
+        // La fila es la parada D-pad; corazon solo tactil/long-OK/MENU.
+        // OJO: setItemsCanFocus(false) pone FOCUS_BLOCK_DESCENDANTS en el
+        // ListView y anula el foco de todas las filas (fallo fisico: no se
+        // podia bajar por los canales). Con true, ListView mueve el foco
+        // fila a fila y desplaza al llegar al borde visible.
+        rv.setItemsCanFocus(true); rv.setFocusable(false);
+        rv.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        rv.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         rv.setChoiceMode(ListView.CHOICE_MODE_NONE);
         rv.setOnItemClickListener(null);
         left.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
