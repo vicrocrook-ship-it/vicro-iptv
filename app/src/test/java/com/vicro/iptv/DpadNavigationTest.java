@@ -492,8 +492,9 @@ public class DpadNavigationTest {
         // BACK vuelve (miniplayer) sin cerrar la actividad
         shadowOf(a).setCurrentFocus(focused(overlay));
         a.onBackPressed(); idle(a);
-        assertNull(a.rootFrame.findViewWithTag("overlay"));
-        assertFalse(a.fullscreenOpen);
+        assertNull("segundo BACK no salio del fullscreen",
+            a.rootFrame.findViewWithTag("overlay"));
+        assertFalse("fullscreenOpen sigue true tras salir", a.fullscreenOpen);
     }
 
     // ---------- Etapa A TV Box: TV en vivo dos columnas ----------
@@ -601,8 +602,9 @@ public class DpadNavigationTest {
         // BACK sigue volviendo sin cerrar la actividad
         shadowOf(a).setCurrentFocus(focused(overlay));
         a.onBackPressed(); idle(a);
-        assertNull(a.rootFrame.findViewWithTag("overlay"));
-        assertFalse(a.fullscreenOpen);
+        assertNull("segundo BACK no salio del fullscreen",
+            a.rootFrame.findViewWithTag("overlay"));
+        assertFalse("fullscreenOpen sigue true tras salir", a.fullscreenOpen);
     }
     private android.widget.SeekBar findSeekBar(View v) {
         if (v instanceof android.widget.SeekBar) return (android.widget.SeekBar) v;
@@ -874,13 +876,18 @@ public class DpadNavigationTest {
         View panel = overlay.findViewWithTag("liveChannelPanel");
         assertNotNull("sin panel de canales", panel);
         assertEquals(View.GONE, panel.getVisibility());
-        assertTrue("panel tapa todo el video", panel.getWidth() < 1920);
-        assertTrue(panel.getWidth() > 0);
+        // Ojo: un hijo GONE no se mide en FrameLayout (ancho 0); el ancho
+        // real del panel se comprueba ya abierto, tras re-layout.
 
         // OK sobre el canal: lista encima, sin recargar, foco en el canal
         a.playerView.requestFocusFromTouch(); idle(a);
         pressSeeded(a, a.playerView, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("OK no abrio el panel", View.VISIBLE, panel.getVisibility());
+        a.rootFrame.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        a.rootFrame.layout(0, 0, 1920, 1080); idle(a);
+        assertTrue("panel sin ancho al abrir: " + panel.getWidth(), panel.getWidth() > 0);
+        assertTrue("panel tapa todo el video: " + panel.getWidth(), panel.getWidth() < 1920);
         assertEquals("abrir recargo el canal", "ec0", a.nowPlaying.id);
         assertEquals("ec0", focusedItemId(a));
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
@@ -910,9 +917,10 @@ public class DpadNavigationTest {
         assertEquals("panel no cerro al elegir", View.GONE, panel.getVisibility());
         assertNotNull("salio del fullscreen al elegir",
             a.rootFrame.findViewWithTag("overlay"));
-        assertTrue(a.fullscreenOpen);
+        assertTrue("fullscreen cerrado al elegir canal", a.fullscreenOpen);
         View title = overlay.findViewWithTag("fsTitle");
-        assertTrue(((android.widget.TextView) title).getText().toString().contains("mx1"));
+        assertTrue("titulo no actualizado: " + ((android.widget.TextView) title).getText(),
+            ((android.widget.TextView) title).getText().toString().contains("mx1"));
 
         // OK reabre en el canal actual; OK largo favorito sin cerrar
         pressSeeded(a, a.playerView, KeyEvent.KEYCODE_DPAD_CENTER);
@@ -936,10 +944,12 @@ public class DpadNavigationTest {
         // BACK cierra solo el panel; segundo BACK sale del fullscreen
         a.onBackPressed(); idle(a);
         assertEquals(View.GONE, panel.getVisibility());
-        assertNotNull(a.rootFrame.findViewWithTag("overlay"));
-        assertTrue(a.fullscreenOpen);
+        assertNotNull("BACK cerro el fullscreen en vez del panel",
+            a.rootFrame.findViewWithTag("overlay"));
+        assertTrue("fullscreen cerrado tras BACK del panel", a.fullscreenOpen);
         a.onBackPressed(); idle(a);
-        assertNull(a.rootFrame.findViewWithTag("overlay"));
-        assertFalse(a.fullscreenOpen);
+        assertNull("segundo BACK no salio del fullscreen",
+            a.rootFrame.findViewWithTag("overlay"));
+        assertFalse("fullscreenOpen sigue true tras salir", a.fullscreenOpen);
     }
 }
