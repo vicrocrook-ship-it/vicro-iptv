@@ -473,6 +473,59 @@ public class DpadNavigationTest {
         assertNull(a.rootFrame.findViewWithTag("overlay"));
         assertFalse(a.fullscreenOpen);
     }
+
+    // ---------- Etapa A TV Box: TV en vivo dos columnas ----------
+    private View liveAt(MainActivity a, int w, int h) {
+        a.showShell(); idle(a);
+        a.tab = "live"; a.showLive(); idle(a);
+        a.rootFrame.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        a.rootFrame.layout(0, 0, w, h); idle(a);
+        return a.rootFrame.findViewWithTag("liveRoot");
+    }
+    @Test public void liveTwoColumnsListVisible720And1080() {
+        for (int[] dim : new int[][]{{1280,720},{1920,1080}}) {
+            MainActivity a = activity();
+            for (int i = 0; i < 8; i++) a.live.add(named("a" + dim[0] + "_" + i, "live"));
+            a.liveLoadState = "ready";
+            View root = liveAt(a, dim[0], dim[1]);
+            assertNotNull(root);
+            View left = root.findViewWithTag("liveLeftColumn");
+            View right = root.findViewWithTag("liveRightColumn");
+            View list = root.findViewWithTag("liveList");
+            assertNotNull(left); assertNotNull(right); assertNotNull(list);
+            assertTrue("lista 0px en " + dim[0] + "x" + dim[1], list.getHeight() > 0);
+            assertTrue("lista sin ancho", list.getWidth() > 0);
+            assertEquals(View.VISIBLE, list.getVisibility());
+            assertTrue("canales no a la izquierda", left.getLeft() < right.getLeft());
+            assertTrue("reproductor no a la derecha", right.getWidth() > left.getWidth());
+            assertEquals(View.GONE, root.findViewWithTag("liveState").getVisibility());
+            android.widget.ListView lv = (android.widget.ListView) list;
+            assertEquals(8, lv.getAdapter().getCount());
+        }
+    }
+    @Test public void liveLoadingEmptyAndErrorStates() {
+        MainActivity a = activity();
+        a.live.clear(); a.liveLoadState = "loading";
+        View root = liveAt(a, 1280, 720);
+        android.widget.TextView state = (android.widget.TextView) root.findViewWithTag("liveState");
+        assertEquals(View.VISIBLE, state.getVisibility());
+        assertTrue(state.getText().toString().contains("Cargando"));
+        assertEquals(View.GONE, root.findViewWithTag("liveRetry").getVisibility());
+        // Error con reintentar
+        a.liveLoadState = "error"; a.liveLoadError = "sin red";
+        root = liveAt(a, 1280, 720);
+        state = (android.widget.TextView) root.findViewWithTag("liveState");
+        assertTrue(state.getText().toString().contains("No se pudieron cargar"));
+        assertEquals(View.VISIBLE, root.findViewWithTag("liveRetry").getVisibility());
+        // Vacio por filtro (hay canales, ninguno coincide)
+        a.live.add(named("e1", "live")); a.liveLoadState = "ready"; a.liveQuery = "zzz";
+        root = liveAt(a, 1920, 1080);
+        state = (android.widget.TextView) root.findViewWithTag("liveState");
+        assertEquals(View.VISIBLE, state.getVisibility());
+        assertTrue(state.getText().toString().contains("Sin canales"));
+        a.liveQuery = "";
+    }
     private android.widget.SeekBar findSeekBar(View v) {
         if (v instanceof android.widget.SeekBar) return (android.widget.SeekBar) v;
         if (v instanceof ViewGroup) {

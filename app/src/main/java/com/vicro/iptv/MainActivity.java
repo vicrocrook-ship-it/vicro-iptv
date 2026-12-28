@@ -1159,7 +1159,7 @@ public class MainActivity extends Activity {
         if(!snap.liveCats.isEmpty())liveCats=snap.liveCats;
         if(!snap.movieCats.isEmpty())movieCats=snap.movieCats;
         if(!snap.seriesCats.isEmpty())seriesCats=snap.seriesCats;
-        if(!snap.live.isEmpty()){ live=snap.live; indexByCat("live",live); }
+        if(!snap.live.isEmpty()){ live=snap.live; indexByCat("live",live); liveLoadState="ready"; }
         if(!snap.movies.isEmpty()){ movies=snap.movies; indexByCat("movie",movies); }
         if(!snap.series.isEmpty()){ series=snap.series; indexByCat("series",series); }
     }
@@ -1187,16 +1187,23 @@ public class MainActivity extends Activity {
         });
         // Progresivo: en vivo primero y a la pantalla; películas/series detrás,
         // sin bloquear la interfaz ni esperar a que baje todo el catálogo.
+        if(live.isEmpty()) liveLoadState="loading";
         client.streams("live","all",new XtreamClient.Cb<List<Models.Item>>(){
             public void ok(List<Models.Item> v){
                 if(gen!=loadGeneration)return;
                 live=v; indexByCat("live",v); catalogCache.saveItems("live",v);
+                liveLoadState="ready"; liveLoadError="";
                 if(rootFrame.findViewWithTag("overlay")==null) selectTab(tab);
                 loadVod(gen,manual);
             }
             public void err(String m){
                 if(gen!=loadGeneration)return;
-                toast(m); selectTab("home"); loadVod(gen,manual);
+                // Etapa A: el error se ve en la propia lista con Reintentar,
+                // sin expulsar a Inicio ni dejar la pantalla en blanco.
+                liveLoadState="error"; liveLoadError=m==null?"":m;
+                toast(m);
+                if(rootFrame.findViewWithTag("overlay")==null) selectTab(tab);
+                loadVod(gen,manual);
             }
         });
     }
@@ -1322,57 +1329,113 @@ public class MainActivity extends Activity {
 
     // ---------- TV EN VIVO ----------
     String liveCat="all"; boolean liveFavOnly=false; String liveQuery="";
+    // Etapa A TV Box: estado real de la lista (carga/vacio/error), nunca
+    // una lista en blanco sin explicacion.
+    String liveLoadState="loading"; String liveLoadError="";
     void showLive(){
         content.removeAllViews();
-        LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
-        content.addView(col);
-        // Video arriba
+        boolean twoCol=landscape();
+        // Etapa A TV Box: en horizontal, dos columnas (canales izquierda,
+        // reproductor derecha). La lista ya no compite por el alto con el
+        // video/buscador/chips: tenia 0 px visibles en la TV Box real.
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(twoCol?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+        root.setTag("liveRoot");
+        content.addView(root,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout left=new LinearLayout(this); left.setOrientation(LinearLayout.VERTICAL);
+        left.setTag("liveLeftColumn");
+        LinearLayout right=new LinearLayout(this); right.setOrientation(LinearLayout.VERTICAL);
+        right.setTag("liveRightColumn");
+        if(twoCol){
+            root.addView(left,new LinearLayout.LayoutParams(0,-1,38));
+            root.addView(right,new LinearLayout.LayoutParams(0,-1,62));
+        } else {
+            root.addView(right,new LinearLayout.LayoutParams(-1,-2));
+            root.addView(left,new LinearLayout.LayoutParams(-1,0,1));
+        }
+        // Video (derecha en TV, arriba en vertical)
         FrameLayout videoBox=new FrameLayout(this); videoBox.setBackgroundColor(Color.BLACK); videoBox.setTag("liveVideoBox");
         attachPlayer(videoBox);
         Button fs=btn("⛶",false);
         fs.setOnClickListener(v->{ if(nowPlaying!=null) openFullscreen(nowPlaying,nowUrl); else toast("Elige un canal primero"); });
         FrameLayout.LayoutParams fsp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);
         fsp.setMargins(0,dp(8),dp(8),0); videoBox.addView(fs,fsp);
-        int vh=landscape()?dp(240):Math.round(getResources().getDisplayMetrics().widthPixels*9f/16f);
-        col.addView(videoBox,new LinearLayout.LayoutParams(-1,vh));
-        // Ahora suena + EPG
+        if(twoCol) right.addView(videoBox,new LinearLayout.LayoutParams(-1,0,1));
+        else {
+            int vh=Math.round(getResources().getDisplayMetrics().widthPixels*9f/16f);
+            right.addView(videoBox,new LinearLayout.LayoutParams(-1,vh));
+        }
+        // Ahora suena + EPG bajo el video
         TextView now=tv(nowPlaying!=null&&nowPlaying.type.equals("live")?"📺 "+nowPlaying.name:"Elige un canal para ver",16,TXT,true);
-        now.setPadding(dp(16),dp(10),dp(16),0); now.setTag("nowLabel"); col.addView(now);
-        TextView epg=tv("",13,MUT,false); epg.setPadding(dp(16),dp(2),dp(16),dp(6)); epg.setTag("epgLabel"); col.addView(epg);
+        now.setPadding(dp(16),dp(10),dp(16),0); now.setTag("nowLabel"); now.setMaxLines(1);
+        now.setEllipsize(TextUtils.TruncateAt.END); right.addView(now);
+        TextView epg=tv("",13,MUT,false); epg.setPadding(dp(16),dp(2),dp(16),dp(6)); epg.setTag("epgLabel");
+        epg.setMaxLines(2); right.addView(epg);
         if(nowPlaying!=null&&nowPlaying.type.equals("live")) loadEpg(nowPlaying,epg);
-        // Buscador + favoritos
+        // Buscador + guia/favoritos (columna de canales, compacto)
         LinearLayout tools=new LinearLayout(this); tools.setOrientation(LinearLayout.HORIZONTAL);
         tools.setPadding(dp(12),dp(4),dp(12),dp(4));
-        EditText q=input("Buscar canal…",false); q.setText(liveQuery);
+        EditText q=input("Buscar canal…",false); q.setText(liveQuery); q.setTag("liveSearch");
+        tools.addView(q,new LinearLayout.LayoutParams(0,-2,1));
+        left.addView(tools);
+        LinearLayout tools2=new LinearLayout(this); tools2.setOrientation(LinearLayout.HORIZONTAL);
+        tools2.setPadding(dp(12),0,dp(12),dp(4));
         Button fav=btn(liveFavOnly?"❤️ Favoritos":"🤍 Favoritos",liveFavOnly);
         Button guide=btn("🗓 Guía",false);
         guide.setOnClickListener(v->showGuide());
-        tools.addView(q,new LinearLayout.LayoutParams(0,-2,1)); tools.addView(guide); tools.addView(fav);
-        col.addView(tools);
-        // Grupos (países/temas) + categorías reales del proveedor
+        tools2.addView(guide,new LinearLayout.LayoutParams(0,-2,1));
+        tools2.addView(fav,new LinearLayout.LayoutParams(0,-2,1));
+        left.addView(tools2);
+        // Grupos (paises/temas) + categorias reales del proveedor
         HorizontalScrollView hsvG=new HorizontalScrollView(this); hsvG.setHorizontalScrollBarEnabled(false); hsvG.setFocusable(false);
         LinearLayout groupChips=new LinearLayout(this); groupChips.setOrientation(LinearLayout.HORIZONTAL);
         groupChips.setPadding(dp(12),dp(4),dp(12),dp(2));
-        hsvG.addView(groupChips); col.addView(hsvG);
+        hsvG.addView(groupChips); left.addView(hsvG);
         HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false); hsv.setFocusable(false);
         LinearLayout chips=new LinearLayout(this); chips.setOrientation(LinearLayout.HORIZONTAL);
         chips.setPadding(dp(12),dp(2),dp(12),dp(8));
-        hsv.addView(chips); col.addView(hsv);
+        hsv.addView(chips); left.addView(hsv);
+        // Estado carga/vacio/error dentro de la columna de canales
+        TextView state=tv("",15,MUT,false); state.setTag("liveState");
+        state.setPadding(dp(16),dp(18),dp(16),dp(8)); state.setVisibility(View.GONE);
+        left.addView(state);
+        Button retry=btn("Reintentar",true); retry.setTag("liveRetry");
+        retry.setVisibility(View.GONE);
+        retry.setOnClickListener(v->{ liveLoadState="loading"; liveLoadError=""; showLive(); loadAll(); });
+        LinearLayout retryRow=new LinearLayout(this); retryRow.setPadding(dp(12),0,dp(12),dp(8));
+        retryRow.addView(retry); left.addView(retryRow);
         ListView rv=new ListView(this); rv.setDivider(null); rv.setCacheColorHint(Color.TRANSPARENT);
+        rv.setTag("liveList");
         rv.setItemsCanFocus(false); rv.setFocusable(false); // La fila es la parada D-pad; corazon solo tactil/long-OK/MENU.
         rv.setChoiceMode(ListView.CHOICE_MODE_NONE);
-        // El clic de reproducción se gestiona en la propia fila (ChannelAdapter),
-        // evitando depender del despacho de eventos de ListView cuando hay hijos focusables.
         rv.setOnItemClickListener(null);
-        col.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
+        left.addView(rv,new LinearLayout.LayoutParams(-1,0,1));
         Runnable refresh=()->{
             String fk=focusKey(getCurrentFocus());
             List<Models.Item> filtered=filterLive();
             rv.setAdapter(new ChannelAdapter(filtered));
+            boolean catLoading=!"all".equals(liveCat)&&loadingCats.containsKey("live:"+liveCat);
+            if(!filtered.isEmpty()){
+                state.setVisibility(View.GONE); retry.setVisibility(View.GONE);
+                rv.setVisibility(View.VISIBLE);
+            } else if(catLoading||"loading".equals(liveLoadState)){
+                state.setText("Cargando canales…"); state.setVisibility(View.VISIBLE);
+                retry.setVisibility(View.GONE); rv.setVisibility(View.GONE);
+            } else if("error".equals(liveLoadState)&&live.isEmpty()){
+                state.setText("No se pudieron cargar los canales."
+                    +(liveLoadError.isEmpty()?"":"\n"+liveLoadError));
+                state.setVisibility(View.VISIBLE); retry.setVisibility(View.VISIBLE);
+                rv.setVisibility(View.GONE);
+            } else {
+                state.setText(liveFavOnly?"Sin canales favoritos en este filtro."
+                    :!liveQuery.trim().isEmpty()?"Sin canales para «"+liveQuery.trim()+"»."
+                    :"Sin canales en este filtro.");
+                state.setVisibility(View.VISIBLE);
+                retry.setVisibility(live.isEmpty()?View.VISIBLE:View.GONE);
+                rv.setVisibility(View.GONE);
+            }
             restoreFocusAfterRebuild(fk);
         };
-        // Cambiar de chip NO reconstruye la pantalla (eso despegaba el video y
-        // recargaba el canal): solo repinta chips y refresca la lista.
         final Runnable[] paintChips=new Runnable[1];
         paintChips[0]=()->{
             groupChips.removeAllViews(); chips.removeAllViews();
@@ -1384,7 +1447,7 @@ public class MainActivity extends Activity {
             for(Models.Category c:liveCats){
                 if(!liveGroup.equals("all")&&!inGroup.contains(c.id)) continue;
                 addChip(chips,c.name,c.id,liveCat,id->{
-                    liveCat=id; paintChips[0].run();
+                    liveCat=id; paintChips[0].run(); refresh.run();
                     ensureCategory("live",id,refresh);
                 });
             }
@@ -1405,11 +1468,11 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable s){}
         });
         refresh.run();
-        // Zapping: último canal
         if(lastChannel!=null && (nowPlaying==null||!nowPlaying.id.equals(lastChannel.id))){
             Button last=btn("↩ Último canal: "+lastChannel.name,false);
+            last.setMaxLines(1); last.setEllipsize(TextUtils.TruncateAt.END);
             last.setOnClickListener(v->{ playUrl(lastChannel,urlFor(lastChannel),true); showLive(); });
-            col.addView(last);
+            left.addView(last);
         }
     }
     List<Models.Item> filterLive(){
