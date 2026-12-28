@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
     final Map<String,Object> loadingCats=new HashMap<>();
     final Map<String,List<Runnable>> pendingCats=new HashMap<>();
     String liveGroup="all", movieGroup="all", seriesGroup="all";
+    boolean liveShowCats=false; // rediseño TV: una sola fila de chips (paises o categorias)
     int loadGeneration=0; // respuestas viejas no pintan sobre la sesión/pestaña nueva
     ExoPlayer player; VicroPlayerView playerView;
     Models.Item nowPlaying; String nowUrl=""; int retryCount=0; boolean triedAlt=false;
@@ -70,6 +71,8 @@ public class MainActivity extends Activity {
     static class HandlerLike{ android.os.Handler h=new android.os.Handler(android.os.Looper.getMainLooper()); }
 
     int dp(int v){ return Math.round(v*getResources().getDisplayMetrics().density); }
+    int widthDp(){ int w=getResources().getConfiguration().screenWidthDp;
+        return w>0?w:Math.round(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density); }
     /** Logo profesional aprobado (V dorada con play) en splash/login/cabecera. */
     ImageView logoImage(){
         ImageView iv=new ImageView(this);
@@ -982,6 +985,7 @@ public class MainActivity extends Activity {
         // referencia TV (solo layout, marca/codigo propios); en vertical
         // se conserva la barra inferior. Mismos tabs, clics y D-pad.
         boolean rail=landscape();
+        boolean railCompact=rail&&widthDp()<900;
         LinearLayout shell=new LinearLayout(this);
         shell.setOrientation(rail?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
         content=new FrameLayout(this);
@@ -990,31 +994,34 @@ public class MainActivity extends Activity {
         bottomNav.setBackgroundColor(0xFF0A0F1E);
         bottomNav.setTag(rail?"sideRail":"bottomNav");
         if(rail){
-            bottomNav.setPadding(dp(14),dp(22),dp(14),dp(18));
+            bottomNav.setPadding(dp(railCompact?8:14),dp(22),dp(railCompact?8:14),dp(18));
             ImageView railLogo=logoImage();
             LinearLayout.LayoutParams rl=new LinearLayout.LayoutParams(dp(44),dp(44));
             rl.leftMargin=dp(6); bottomNav.addView(railLogo,rl);
-            TextView railName=tv("Vicro TV",19,TXT,true);
-            railName.setPadding(dp(6),dp(8),0,dp(2)); bottomNav.addView(railName);
-            TextView railSlogan=tv("Entretenimiento\nsin límites",11,ORANGE2,true);
-            railSlogan.setPadding(dp(6),0,0,dp(20)); bottomNav.addView(railSlogan);
+            if(!railCompact){
+                TextView railName=tv("Vicro TV",19,TXT,true);
+                railName.setPadding(dp(6),dp(8),0,dp(2)); bottomNav.addView(railName);
+                TextView railSlogan=tv("Entretenimiento sin límites",11,ORANGE2,true);
+                railSlogan.setMaxLines(1); railSlogan.setEllipsize(TextUtils.TruncateAt.END);
+                railSlogan.setPadding(dp(6),0,0,dp(20)); bottomNav.addView(railSlogan);
+            }
         } else bottomNav.setPadding(dp(4),dp(6),dp(4),dp(6));
         String[][] tabs={{"home","🏠\nInicio"},{"live","📺\nTV en vivo"},{"movie","🎬\nPelículas"},{"series","🍿\nSeries"},{"profile","👤\nPerfil"}};
         for(String[] t:tabs){
             Button b=new Button(this);
-            b.setText(rail?t[1].replace("\n","  "):t[1]);
+            b.setText(railCompact?t[1].split("\n")[0]:(rail?t[1].replace("\n","  "):t[1]));
             b.setAllCaps(false); b.setTextSize(rail?15:12);
             b.setTag(t[0]); b.setBackgroundColor(Color.TRANSPARENT); b.setFocusable(true);
             b.setOnClickListener(v->selectTab(t[0]));
             if(rail){
-                b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
-                b.setPadding(dp(14),0,dp(8),0);
-                LinearLayout.LayoutParams bl=new LinearLayout.LayoutParams(-1,dp(52));
+                b.setGravity(railCompact?Gravity.CENTER:(Gravity.CENTER_VERTICAL|Gravity.START));
+                b.setPadding(dp(railCompact?0:14),0,dp(railCompact?0:8),0);
+                LinearLayout.LayoutParams bl=new LinearLayout.LayoutParams(-1,dp(48));
                 bl.bottomMargin=dp(6); bottomNav.addView(b,bl);
             } else bottomNav.addView(b,new LinearLayout.LayoutParams(0,-2,1));
         }
         if(rail){
-            shell.addView(bottomNav,new LinearLayout.LayoutParams(dp(176),-1));
+            shell.addView(bottomNav,new LinearLayout.LayoutParams(dp(railCompact?72:152),-1));
             shell.addView(content,new LinearLayout.LayoutParams(0,-1,1));
         } else {
             shell.addView(content,new LinearLayout.LayoutParams(-1,0,1));
@@ -1391,8 +1398,10 @@ public class MainActivity extends Activity {
         LinearLayout right=new LinearLayout(this); right.setOrientation(LinearLayout.VERTICAL);
         right.setTag("liveRightColumn");
         if(twoCol){
-            root.addView(left,new LinearLayout.LayoutParams(0,-1,38));
-            root.addView(right,new LinearLayout.LayoutParams(0,-1,62));
+            int wd=widthDp();
+            int channelsW=wd<900?340:(wd>=1200?460:420);
+            root.addView(left,new LinearLayout.LayoutParams(dp(channelsW),-1));
+            root.addView(right,new LinearLayout.LayoutParams(0,-1,1));
         } else {
             root.addView(right,new LinearLayout.LayoutParams(-1,-2));
             root.addView(left,new LinearLayout.LayoutParams(-1,0,1));
@@ -1417,27 +1426,29 @@ public class MainActivity extends Activity {
         epg.setMaxLines(2); right.addView(epg);
         if(nowPlaying!=null&&nowPlaying.type.equals("live")) loadEpg(nowPlaying,epg);
         // Buscador + guia/favoritos (columna de canales, compacto)
+        // Cabecera en 2 filas: buscador+iconos / una fila de chips.
         LinearLayout tools=new LinearLayout(this); tools.setOrientation(LinearLayout.HORIZONTAL);
-        tools.setPadding(dp(12),dp(4),dp(12),dp(4));
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        tools.setPadding(dp(16),dp(14),dp(16),dp(8));
         EditText q=input("Buscar canal…",false); q.setText(liveQuery); q.setTag("liveSearch");
-        tools.addView(q,new LinearLayout.LayoutParams(0,-2,1));
-        left.addView(tools);
-        LinearLayout tools2=new LinearLayout(this); tools2.setOrientation(LinearLayout.HORIZONTAL);
-        tools2.setPadding(dp(12),0,dp(12),dp(4));
-        Button fav=btn(liveFavOnly?"❤️ Favoritos":"🤍 Favoritos",liveFavOnly);
-        Button guide=btn("🗓 Guía",false);
+        q.setTextSize(15); q.setPadding(dp(16),dp(10),dp(16),dp(10));
+        tools.addView(q,new LinearLayout.LayoutParams(0,dp(44),1));
+        Button guide=btn("🗓",false); guide.setContentDescription("Guía");
+        guide.setPadding(0,0,0,0);
         guide.setOnClickListener(v->showGuide());
-        tools2.addView(guide,new LinearLayout.LayoutParams(0,-2,1));
-        tools2.addView(fav,new LinearLayout.LayoutParams(0,-2,1));
-        left.addView(tools2);
+        LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(dp(44),dp(44)); gp.leftMargin=dp(8);
+        tools.addView(guide,gp);
+        Button fav=btn(liveFavOnly?"❤️":"🤍",liveFavOnly); fav.setContentDescription("Favoritos");
+        fav.setPadding(0,0,0,0);
+        LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(dp(44),dp(44)); fp.leftMargin=dp(8);
+        tools.addView(fav,fp);
+        left.addView(tools);
         // Grupos (paises/temas) + categorias reales del proveedor
-        HorizontalScrollView hsvG=new HorizontalScrollView(this); hsvG.setHorizontalScrollBarEnabled(false); hsvG.setFocusable(false);
-        LinearLayout groupChips=new LinearLayout(this); groupChips.setOrientation(LinearLayout.HORIZONTAL);
-        groupChips.setPadding(dp(12),dp(4),dp(12),dp(2));
-        hsvG.addView(groupChips); left.addView(hsvG);
         HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setHorizontalScrollBarEnabled(false); hsv.setFocusable(false);
+        hsv.setTag("liveChipsScroll");
         LinearLayout chips=new LinearLayout(this); chips.setOrientation(LinearLayout.HORIZONTAL);
-        chips.setPadding(dp(12),dp(2),dp(12),dp(8));
+        chips.setTag("liveChips");
+        chips.setPadding(dp(16),dp(2),dp(16),dp(10));
         hsv.addView(chips); left.addView(hsv);
         // Estado carga/vacio/error dentro de la columna de canales
         TextView state=tv("",15,MUT,false); state.setTag("liveState");
@@ -1482,24 +1493,29 @@ public class MainActivity extends Activity {
         };
         final Runnable[] paintChips=new Runnable[1];
         paintChips[0]=()->{
-            groupChips.removeAllViews(); chips.removeAllViews();
-            addChip(groupChips,"Todos","all",liveGroup,id->{ liveGroup=id; liveCat="all"; paintChips[0].run(); refresh.run(); });
-            for(String[] g:groupsPresent(liveCats))
-                addChip(groupChips,g[1],g[0],liveGroup,id->{ liveGroup=id; liveCat="all"; paintChips[0].run(); refresh.run(); });
-            addChip(chips,"Todas","all",liveCat,id->{ liveCat=id; paintChips[0].run(); refresh.run(); });
-            Set<String> inGroup=groupCatIds(liveCats,liveGroup);
-            for(Models.Category c:liveCats){
-                if(!liveGroup.equals("all")&&!inGroup.contains(c.id)) continue;
-                addChip(chips,c.name,c.id,liveCat,id->{
-                    liveCat=id; paintChips[0].run(); refresh.run();
-                    ensureCategory("live",id,refresh);
-                });
+            chips.removeAllViews();
+            if(!liveShowCats){
+                addChip(chips,"Todos","all",liveGroup,id->{ liveGroup=id; liveCat="all"; paintChips[0].run(); refresh.run(); });
+                for(String[] g:groupsPresent(liveCats))
+                    addChip(chips,g[1],g[0],liveGroup,id->{ liveGroup=id; liveCat="all"; liveShowCats=true; paintChips[0].run(); refresh.run(); });
+                addChip(chips,"Categorías ▸","__cats","",id->{ liveShowCats=true; paintChips[0].run(); });
+            } else {
+                addChip(chips,"← Países","__back","",id->{ liveShowCats=false; paintChips[0].run(); });
+                addChip(chips,"Todas","all",liveCat,id->{ liveCat=id; paintChips[0].run(); refresh.run(); });
+                Set<String> inGroup=groupCatIds(liveCats,liveGroup);
+                for(Models.Category c:liveCats){
+                    if(!liveGroup.equals("all")&&!inGroup.contains(c.id)) continue;
+                    addChip(chips,c.name,c.id,liveCat,id->{
+                        liveCat=id; paintChips[0].run(); refresh.run();
+                        ensureCategory("live",id,refresh);
+                    });
+                }
             }
         };
         paintChips[0].run();
         fav.setOnClickListener(v->{
             liveFavOnly=!liveFavOnly;
-            fav.setText(liveFavOnly?"❤️ Favoritos":"🤍 Favoritos");
+            fav.setText(liveFavOnly?"❤️":"🤍");
             refresh.run();
         });
         q.addTextChangedListener(new TextWatcher(){
@@ -1538,10 +1554,11 @@ public class MainActivity extends Activity {
     }
     void addChip(LinearLayout parent,String label,String id,String selected,java.util.function.Consumer<String> cb){
         Button b=btn(label,id.equals(selected)); b.setTextSize(13);
+        b.setPadding(dp(14),0,dp(14),0); b.setMinHeight(dp(36)); b.setMinimumHeight(dp(36));
         b.setTag("chip:"+id);
         b.setOnClickListener(v->{ pendingFocusKey="chip:"+id; cb.accept(id);
             restoreFocusAfterRebuild(pendingFocusKey); });
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2); p.rightMargin=dp(8);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(36)); p.rightMargin=dp(8);
         parent.addView(b,p);
     }
     /** Guía tipo cable básica: canales visibles con Ahora/Luego (primeros 30). */
