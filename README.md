@@ -40,3 +40,4 @@ la entrega, reproductor HLS y pantalla completa. Sirve en celular y TV.
 - **CORS sin puente:** algunos servidores no dejan conectar directo
   desde el navegador; con tu puente eso se resuelve.
 - Nunca metas tu clave en proxies públicos de terceros.
+<!-- ci: trigger Android Debug APK 2026-12-27 -->
