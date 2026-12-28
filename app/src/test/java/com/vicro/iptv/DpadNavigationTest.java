@@ -457,7 +457,7 @@ public class DpadNavigationTest {
         a.playerView.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,
             KeyEvent.KEYCODE_DPAD_CENTER));
         assertTrue(a.playerView.controlsAreVisible());
-        // SeekBar enfocable y controles enfocados no se ocultan
+        // SeekBar enfocable (Etapa B: se ocultan a los 3,5 s, ver test dedicado)
         android.widget.SeekBar seek = findSeekBar(a.playerView);
         assertNotNull(seek);
         assertTrue(seek.isFocusable());
@@ -525,6 +525,62 @@ public class DpadNavigationTest {
         assertEquals(View.VISIBLE, state.getVisibility());
         assertTrue(state.getText().toString().contains("Sin canales"));
         a.liveQuery = "";
+    }
+
+    // ---------- Etapa B TV Box: controles se ocultan ----------
+    @Test public void controlsAutoHideWithFocusAndOkReopens() {
+        MainActivity a = activity();
+        VicroPlayerView pv = new VicroPlayerView(a);
+        a.rootFrame.addView(pv, new FrameLayout.LayoutParams(1920, 1080));
+        pv.layout(0, 0, 1920, 1080); idle(a);
+        pv.showControlsAndFocus(); idle(a);
+        View play = focused(pv);
+        assertNotNull(play); assertTrue(pv.controlsAreVisible());
+        // 3,5 s con Play enfocado: se ocultan y el foco vuelve al reproductor
+        shadowOf(Looper.getMainLooper()).idleFor(3600, TimeUnit.MILLISECONDS);
+        assertFalse("controles no se ocultaron con foco", pv.controlsAreVisible());
+        assertTrue("foco no volvio al reproductor", pv.isFocused());
+        // OK reabre con foco en Play; navegacion Play<->SeekBar intacta
+        pv.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER));
+        idle(a);
+        assertTrue(pv.controlsAreVisible());
+        assertTrue("OK no enfoco Play", play.isFocused());
+        android.widget.SeekBar seek = findSeekBar(pv);
+        pv.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT));
+        idle(a);
+        assertTrue(seek.isFocused());
+        // Flecha con controles ocultos tambien reabre sin perder foco util
+        shadowOf(Looper.getMainLooper()).idleFor(3600, TimeUnit.MILLISECONDS);
+        assertFalse(pv.controlsAreVisible());
+        pv.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP));
+        idle(a);
+        assertTrue(pv.controlsAreVisible());
+        assertNotNull(focused(pv));
+    }
+    @Test public void fullscreenTopBarHidesWithControlsAndBackWorks() {
+        MainActivity a = activity();
+        a.live.add(named("fb1", "live"));
+        a.openFullscreen(a.live.get(0), "http://127.0.0.1/fb1.ts"); idle(a);
+        View overlay = a.rootFrame.findViewWithTag("overlay");
+        assertNotNull(overlay);
+        View top = overlay.findViewWithTag("fsTop");
+        assertNotNull(top);
+        assertEquals(View.VISIBLE, top.getVisibility());
+        a.playerView.showControlsAndFocus(); idle(a);
+        shadowOf(Looper.getMainLooper()).idleFor(3600, TimeUnit.MILLISECONDS);
+        assertFalse("controles fullscreen no se ocultaron", a.playerView.controlsAreVisible());
+        assertEquals("barra superior no se oculto", View.GONE, top.getVisibility());
+        // OK reabre controles + barra
+        a.playerView.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,
+            KeyEvent.KEYCODE_DPAD_CENTER));
+        idle(a);
+        assertTrue(a.playerView.controlsAreVisible());
+        assertEquals(View.VISIBLE, top.getVisibility());
+        // BACK sigue volviendo sin cerrar la actividad
+        shadowOf(a).setCurrentFocus(focused(overlay));
+        a.onBackPressed(); idle(a);
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+        assertFalse(a.fullscreenOpen);
     }
     private android.widget.SeekBar findSeekBar(View v) {
         if (v instanceof android.widget.SeekBar) return (android.widget.SeekBar) v;

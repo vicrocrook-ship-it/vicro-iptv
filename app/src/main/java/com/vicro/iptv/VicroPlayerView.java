@@ -28,11 +28,21 @@ public class VicroPlayerView extends FrameLayout {
     private final Runnable tick=new Runnable(){
         @Override public void run(){ update(); h.postDelayed(this,500); }
     };
+    // Etapa B TV Box: auto-ocultar a los 3,5 s aunque un control tenga
+    // foco (antes el menu de pausa quedaba fijo para siempre en peliculas).
+    // Al ocultar, el foco vuelve a esta vista: OK/flechas reabren sin que
+    // el foco caiga a una vista GONE ni escape del overlay.
+    private java.util.function.Consumer<Boolean> controlsListener=null;
+    void setControlsListener(java.util.function.Consumer<Boolean> l){ controlsListener=l; }
     private final Runnable hide=new Runnable(){
         @Override public void run(){
-            // Nunca ocultar con un control enfocado: el foco caeria a GONE.
-            if(controls.hasFocus()){ h.postDelayed(this,3500); return; }
-            if(player!=null&&player.isPlaying()) setControls(false);
+            if(player!=null&&!player.isPlaying()){
+                // Pausado: controles visibles; rechequear tras reanudar.
+                h.postDelayed(this,3500); return;
+            }
+            boolean hadFocus=controls.hasFocus();
+            setControls(false);
+            if(hadFocus && !requestFocus()) requestFocusFromTouch();
         }
     };
     int dp(int v){ return Math.round(v*getResources().getDisplayMetrics().density); }
@@ -155,6 +165,24 @@ public class VicroPlayerView extends FrameLayout {
      *  buscan en VOD; FF/REW saltan 30s. Media3/FFmpeg intactos. */
     @Override public boolean dispatchKeyEvent(KeyEvent event){
         if(event.getAction()==KeyEvent.ACTION_DOWN){
+            if(!controlsVisible){
+                int kc=event.getKeyCode();
+                if(kc==KeyEvent.KEYCODE_DPAD_LEFT||kc==KeyEvent.KEYCODE_MEDIA_REWIND){
+                    seekThrottled(event,kc==KeyEvent.KEYCODE_MEDIA_REWIND?-30000:-10000);
+                    showControls(); focusControl(seek.getVisibility()==VISIBLE?seek:playBtn);
+                    return true;
+                }
+                if(kc==KeyEvent.KEYCODE_DPAD_RIGHT||kc==KeyEvent.KEYCODE_MEDIA_FAST_FORWARD){
+                    seekThrottled(event,kc==KeyEvent.KEYCODE_MEDIA_FAST_FORWARD?30000:10000);
+                    showControls(); focusControl(seek.getVisibility()==VISIBLE?seek:playBtn);
+                    return true;
+                }
+                if(kc==KeyEvent.KEYCODE_DPAD_CENTER||kc==KeyEvent.KEYCODE_ENTER
+                        ||kc==KeyEvent.KEYCODE_NUMPAD_ENTER||kc==KeyEvent.KEYCODE_DPAD_UP
+                        ||kc==KeyEvent.KEYCODE_DPAD_DOWN){
+                    showControls(); focusControl(playBtn); return true;
+                }
+            }
             switch(event.getKeyCode()){
                 case KeyEvent.KEYCODE_DPAD_CENTER:
                 case KeyEvent.KEYCODE_ENTER:
@@ -194,7 +222,11 @@ public class VicroPlayerView extends FrameLayout {
         return super.dispatchKeyEvent(event);
     }
     boolean controlsAreVisible(){ return controlsVisible; }
-    void setControls(boolean v){ controlsVisible=v; controls.setVisibility(v?VISIBLE:GONE); }
+    void setControls(boolean v){
+        boolean changed=controlsVisible!=v;
+        controlsVisible=v; controls.setVisibility(v?VISIBLE:GONE);
+        if(changed&&controlsListener!=null) controlsListener.accept(v);
+    }
     void showControls(){
         setControls(true);
         h.removeCallbacks(hide); h.postDelayed(hide,3500);

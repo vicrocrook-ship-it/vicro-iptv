@@ -1745,6 +1745,7 @@ public class MainActivity extends Activity {
         return o;
     }
     void closeOverlay(){
+        if(playerView!=null) playerView.setControlsListener(null);
         View o=rootFrame.findViewWithTag("overlay");
         if(o!=null) rootFrame.removeView(o);
         fullscreenOpen=false;
@@ -1930,16 +1931,30 @@ public class MainActivity extends Activity {
             vlc.setOnClickListener(v->{ if(nowPlaying!=null)openVlc(nowUrl,nowPlaying.name); });
             top.addView(vlc);
         }
+        top.setTag("fsTop");
         o.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         // Zapping en vivo con botones laterales
         if("live".equals(it.type)){
             Button prev=btn("▲",false), next=btn("▼",false);
+            prev.setTag("fsZapPrev"); next.setTag("fsZapNext");
             prev.setOnClickListener(v->zap(-1,o)); next.setOnClickListener(v->zap(1,o));
             FrameLayout.LayoutParams pp=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.CENTER_VERTICAL);
             pp.setMargins(0,0,dp(10),dp(70)); o.addView(prev,pp);
             FrameLayout.LayoutParams np=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.CENTER_VERTICAL);
             np.setMargins(0,dp(70),dp(10),0); o.addView(next,np);
         }
+        // Etapa B: la barra superior y el zapping se ocultan/muestran
+        // junto con los controles del reproductor (3,5 s / OK).
+        playerView.setControlsListener(visible->{
+            top.setVisibility(visible?View.VISIBLE:View.GONE);
+            View pv=o.findViewWithTag("fsZapPrev"), nv=o.findViewWithTag("fsZapNext");
+            if(pv!=null) pv.setVisibility(visible?View.VISIBLE:View.GONE);
+            if(nv!=null) nv.setVisibility(visible?View.VISIBLE:View.GONE);
+            if(!visible && (top.hasFocus()||(pv!=null&&pv.hasFocus())||(nv!=null&&nv.hasFocus()))){
+                if(!playerView.requestFocus()) playerView.requestFocusFromTouch();
+            }
+        });
+        playerView.showControls();
         hideSystemUi();
       }catch(Throwable t){ logError("fullscreen",t); showPlayError("No se pudo abrir la pantalla completa."); }
     }
