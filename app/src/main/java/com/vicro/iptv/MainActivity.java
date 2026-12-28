@@ -277,12 +277,13 @@ public class MainActivity extends Activity {
                             && ((ListView)lv).getChildCount()>0){
                         View row=((ListView)lv).getChildAt(0);
                         if(row!=null && row.isFocusable()){
-                            ((ListView)lv).setSelection(((ListView)lv).getFirstVisiblePosition());
-                            // Fila no focusable en tactil: permitirlo solo
-                            // para esta entrada con mando y restaurarlo.
+                            // Sin setSelection: relayout de AbsListView puede
+                            // reciclar la fila y perder el foco recien dado
+                            // (CI: foco en chip:all, ABAJO -> foco en home).
+                            // Sin restaurar focusableInTouchMode a false:
+                            // si el modo tactil aun consta, eso limpia el foco.
                             row.setFocusableInTouchMode(true);
                             if(!row.requestFocusFromTouch()) row.requestFocus();
-                            row.setFocusableInTouchMode(false);
                             return true;
                         }
                     }
@@ -2516,7 +2517,10 @@ public class MainActivity extends Activity {
             // sigue siendo un control independiente y no inicia el canal.
             rowL.setClickable(true);
             rowL.setFocusable(true);
-            rowL.setFocusableInTouchMode(false);
+            // true: la entrada D-pad y el movimiento fila a fila de
+            // ListView deben poder enfocar aunque conste modo tactil;
+            // tocar la fila ya reproduce, enfocarla no cambia nada.
+            rowL.setFocusableInTouchMode(true);
             rowL.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
             rowL.setContentDescription("item:"+it.key());
             focusItems.put(rowL,it);
