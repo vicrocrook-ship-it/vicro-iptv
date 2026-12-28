@@ -90,7 +90,7 @@ public class DpadNavigationTest {
         Object[] h = (Object[]) card.getTag();
         assertFalse("corazon compite por D-pad", ((Button) h[1]).isFocusable());
         assertTrue(((Button) h[1]).isClickable()); // tactil conservado
-        assertTrue(card.requestFocus());
+        assertTrue(card.requestFocusFromTouch());
         idle(a);
         assertSame(card, a.getCurrentFocus());
         boolean favBefore = a.store.isFav(items.get(0));
@@ -117,7 +117,7 @@ public class DpadNavigationTest {
         for (int i = 0; i < 6; i++) items.add(item("s" + i, "series"));
         RecyclerView gv = grid(a, items);
         View card = gv.getChildAt(1);
-        assertTrue(card.requestFocus()); idle(a);
+        assertTrue(card.requestFocusFromTouch()); idle(a);
         boolean before = a.store.isFav(items.get(1));
         assertTrue(card.performLongClick());
         assertEquals(!before, a.store.isFav(items.get(1)));
@@ -140,7 +140,7 @@ public class DpadNavigationTest {
         };
         paint[0].run(); idle(a);
         View chip = chips.getChildAt(1);
-        assertTrue(chip.requestFocus()); idle(a);
+        assertTrue(chip.requestFocusFromTouch()); idle(a);
         chip.performClick(); idle(a);
         View f = a.getCurrentFocus();
         assertNotNull(f);
@@ -153,7 +153,7 @@ public class DpadNavigationTest {
         for (int i = 0; i < 9; i++) items.add(item("r" + i, "movie"));
         RecyclerView gv = grid(a, items);
         View card = gv.getChildAt(2);
-        assertTrue(card.requestFocus()); idle(a);
+        assertTrue(card.requestFocusFromTouch()); idle(a);
         String key = a.focusKey(card);
         gv.setAdapter(a.new PosterAdapter(new ArrayList<>(items), false));
         gv.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
