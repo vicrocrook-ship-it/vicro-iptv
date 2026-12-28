@@ -67,7 +67,18 @@ public class DpadNavigationTest {
             CharSequence cd = f.getContentDescription();
             if (cd != null && cd.toString().startsWith("item:")) return f;
         }
-        return all.isEmpty() ? null : all.get(all.size() - 1);
+        for (View f : all) {
+            Object tag = f.getTag();
+            if (tag instanceof String && (((String) tag).startsWith("chip:")
+                    || "liveSearch".equals(tag))) return f;
+        }
+        for (View f : all) {
+            Object tag = f.getTag();
+            if (!(tag instanceof String) || !Arrays.asList(
+                    "home", "live", "movie", "series", "profile").contains(tag))
+                return f;
+        }
+        return all.isEmpty() ? null : all.get(0);
     }
     private void collectFocused(View v, java.util.List<View> out) {
         if (v == null) return;
