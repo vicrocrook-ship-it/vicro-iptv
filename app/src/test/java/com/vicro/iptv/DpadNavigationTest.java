@@ -216,7 +216,9 @@ public class DpadNavigationTest {
         MainActivity.ChannelAdapter ad = a.new ChannelAdapter(items);
         View row = ad.getView(0, null, new LinearLayout(a));
         assertTrue(row.isFocusable());
-        assertFalse(row.isFocusableInTouchMode());
+        // true a proposito: entrada D-pad chip->fila y movimiento de
+        // ListView deben enfocar aunque conste modo tactil (fallo Ecuador).
+        assertTrue(row.isFocusableInTouchMode());
         Object[] h = (Object[]) row.getTag();
         assertFalse(((Button) h[3]).isFocusable());
         assertTrue(((Button) h[3]).isClickable());
