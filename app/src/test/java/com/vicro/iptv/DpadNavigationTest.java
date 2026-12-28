@@ -58,16 +58,25 @@ public class DpadNavigationTest {
     // Robolectric: se lee isFocused() y se siembra setCurrentFocus()
     // para el codigo de produccion que lo consulta (overlay/BACK).
     private View focused(View v) {
-        if (v == null) return null;
-        if (v.isFocused()) return v;
+        // Robolectric puede dejar isFocused() viejo en vistas anteriores;
+        // en Android real hay un solo foco. Si hay fila/tarjeta enfocada,
+        // esa es el foco util del recorrido.
+        java.util.List<View> all = new ArrayList<>();
+        collectFocused(v, all);
+        for (View f : all) {
+            CharSequence cd = f.getContentDescription();
+            if (cd != null && cd.toString().startsWith("item:")) return f;
+        }
+        return all.isEmpty() ? null : all.get(all.size() - 1);
+    }
+    private void collectFocused(View v, java.util.List<View> out) {
+        if (v == null) return;
+        if (v.isFocused()) out.add(v);
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                View r = focused(g.getChildAt(i));
-                if (r != null) return r;
-            }
+            for (int i = 0; i < g.getChildCount(); i++)
+                collectFocused(g.getChildAt(i), out);
         }
-        return null;
     }
     private void key(MainActivity a, int code) {
         a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
