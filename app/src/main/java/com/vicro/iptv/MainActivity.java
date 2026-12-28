@@ -27,8 +27,9 @@ import java.util.*;
 
 /** Vicro TV — «Entretenimiento sin límites». Interfaz propia tipo cine, ExoPlayer Media3, horizontal. */
 public class MainActivity extends Activity {
-    static final int BG=0xFF0A0E1A, PANEL=0xFF111827, PANEL2=0xFF1B3A6B, TXT=0xFFF4F7FF,
-        MUT=0xFF94A3B8, ORANGE=0xFF3B82F6, ORANGE2=0xFF9B7BFF, RED=0xFFE5484D, GREEN=0xFF2ECC71;
+    // Fase 1 Premium: tokens en TvUi; alias para no tocar llamadas existentes.
+    static final int BG=TvUi.BG, PANEL=TvUi.PANEL, PANEL2=TvUi.PANEL2, TXT=TvUi.TXT,
+        MUT=TvUi.MUT, ORANGE=TvUi.ACCENT, ORANGE2=TvUi.BRAND_VIOLET, RED=TvUi.RED, GREEN=TvUi.GREEN;
     XtreamClient client=new XtreamClient();
     CatalogCache catalogCache; boolean updateChecked=false; Updater.Info pendingUpdate; boolean pendingInstall=false;
     Store store; Models.Account account;
@@ -70,11 +71,9 @@ public class MainActivity extends Activity {
     HandlerLike ticker=new HandlerLike();
     static class HandlerLike{ android.os.Handler h=new android.os.Handler(android.os.Looper.getMainLooper()); }
 
-    int dp(int v){ return Math.round(v*getResources().getDisplayMetrics().density); }
-    int heightDp(){ int h=getResources().getConfiguration().screenHeightDp;
-        return h>0?h:Math.round(getResources().getDisplayMetrics().heightPixels/getResources().getDisplayMetrics().density); }
-    int widthDp(){ int w=getResources().getConfiguration().screenWidthDp;
-        return w>0?w:Math.round(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density); }
+    int dp(int v){ return TvUi.dp(this,v); }
+    int heightDp(){ return TvUi.heightDp(this); }
+    int widthDp(){ return TvUi.widthDp(this); }
     /** Logo profesional aprobado (V dorada con play) en splash/login/cabecera. */
     ImageView logoImage(){
         ImageView iv=new ImageView(this);
@@ -83,53 +82,15 @@ public class MainActivity extends Activity {
         iv.setContentDescription("Logotipo de Vicro TV");
         return iv;
     }
-    GradientDrawable round(int color,int r){ GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(r)); return d; }
-    /** Fondo con foco VISIBLE para control remoto (TV Box): borde ámbar grueso al enfocar. */
-    android.graphics.drawable.StateListDrawable focusBg(int color,int r){
-        int focusFill=(color==PANEL||color==Color.TRANSPARENT)?PANEL2:color;
-        GradientDrawable focused=round(focusFill,r); focused.setStroke(dp(2),0xFFFFFFFF);
-        GradientDrawable pressed=round(PANEL2,r); pressed.setStroke(dp(2),ORANGE);
-        android.graphics.drawable.StateListDrawable st=new android.graphics.drawable.StateListDrawable();
-        st.addState(new int[]{android.R.attr.state_focused},focused);
-        st.addState(new int[]{android.R.attr.state_pressed},pressed);
-        st.addState(new int[]{},round(color,r));
-        return st;
-    }
-    GradientDrawable panelStrokeFocus(boolean has){
-        GradientDrawable d=round(PANEL,14); d.setStroke(dp(has?2:1),has?0xFFFFFFFF:0xFF2A3852); return d;
-    }
-    GradientDrawable grad(){ GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xFF2563EB,ORANGE}); d.setCornerRadius(dp(14)); return d; }
-    TextView tv(String s,int size,int color,boolean bold){
-        TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
-        if(bold)t.setTypeface(Typeface.DEFAULT_BOLD); return t;
-    }
-    Button btn(String s,boolean primary){
-        Button b=new Button(this); b.setText(s); b.setAllCaps(false); b.setTextSize(15);
-        b.setTextColor(TXT);
-        if(primary){
-            GradientDrawable f=grad(); f.setStroke(dp(3),0xFFFFFFFF);
-            android.graphics.drawable.StateListDrawable st=new android.graphics.drawable.StateListDrawable();
-            st.addState(new int[]{android.R.attr.state_focused},f);
-            st.addState(new int[]{},grad());
-            b.setBackground(st);
-        } else b.setBackground(focusBg(PANEL2,14));
-        b.setPadding(dp(16),dp(10),dp(16),dp(10)); b.setFocusable(true);
-        return b;
-    }
-    EditText input(String hint,boolean password){
-        EditText e=new EditText(this); e.setHint(hint); e.setHintTextColor(MUT); e.setTextColor(TXT);
-        e.setBackground(round(PANEL,14)); e.setPadding(dp(16),dp(14),dp(16),dp(14)); e.setTextSize(16);
-        e.setSingleLine(true);
-        e.setInputType(InputType.TYPE_CLASS_TEXT | (password?InputType.TYPE_TEXT_VARIATION_PASSWORD:InputType.TYPE_TEXT_VARIATION_URI));
-        e.setAutofillHints(password?"password":"username");
-        e.setOnFocusChangeListener((v,has)->e.setBackground(panelStrokeFocus(has)));
-        return e;
-    }
-    void toast(String s){ Toast.makeText(this,s,Toast.LENGTH_SHORT).show(); }
-    static String norm(String s){
-        if(s==null)return "";
-        return Normalizer.normalize(s.toLowerCase(Locale.ROOT),Normalizer.Form.NFD).replaceAll("\\p{M}","");
-    }
+    GradientDrawable round(int color,int r){ return TvUi.round(this,color,r); }
+    android.graphics.drawable.StateListDrawable focusBg(int color,int r){ return TvUi.focusBg(this,color,r); }
+    GradientDrawable panelStrokeFocus(boolean has){ return TvUi.panelStrokeFocus(this,has); }
+    GradientDrawable grad(){ return TvUi.grad(this); }
+    TextView tv(String s,int size,int color,boolean bold){ return TvUi.tv(this,s,size,color,bold); }
+    Button btn(String s,boolean primary){ return TvUi.btn(this,s,primary); }
+    EditText input(String hint,boolean password){ return TvUi.input(this,hint,password); }
+    void toast(String s){ TvUi.toast(this,s); }
+    static String norm(String s){ return TvUi.norm(s); }
     boolean isTv(){
         int mode=getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK;
         if(mode==android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) return true;

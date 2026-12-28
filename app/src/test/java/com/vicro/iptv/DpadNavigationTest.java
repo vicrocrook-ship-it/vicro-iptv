@@ -651,4 +651,24 @@ public class DpadNavigationTest {
         assertEquals("home", a.tab);
         assertNotNull("inicio sin foco tras riel", focused(a.rootFrame));
     }
+
+    @Test public void fase1PremiumTvUiTokensYHelpers() {
+        MainActivity a = activity();
+        // Tokens exactos validados en e688fff: Fase 1 no cambia aspecto
+        assertEquals(0xFF0A0E1A, TvUi.BG);
+        assertEquals(0xFF111827, TvUi.PANEL);
+        assertEquals(0xFF1B3A6B, TvUi.PANEL2);
+        assertEquals(0xFF3B82F6, TvUi.ACCENT);
+        assertEquals(TvUi.BG, MainActivity.BG);
+        assertEquals(TvUi.ACCENT, MainActivity.ORANGE);
+        // Helpers delegados conservan comportamiento y foco D-pad
+        assertEquals(a.dp(10), TvUi.dp(a, 10));
+        assertTrue(a.widthDp() > 0 && a.heightDp() > 0);
+        Button b = a.btn("Ver ahora", true);
+        assertTrue(b.isFocusable());
+        assertNotNull(b.getBackground());
+        assertNotNull(a.focusBg(MainActivity.PANEL, 14));
+        assertEquals("pelicula", MainActivity.norm("Película"));
+        assertEquals("", MainActivity.norm(null));
+    }
 }
