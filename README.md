@@ -41,3 +41,4 @@ la entrega, reproductor HLS y pantalla completa. Sirve en celular y TV.
   desde el navegador; con tu puente eso se resuelve.
 - Nunca metas tu clave en proxies públicos de terceros.
 <!-- ci: trigger Android Debug APK 2026-12-27 -->
+<!-- ci: trigger Android Debug APK vicro-tvbox -->
