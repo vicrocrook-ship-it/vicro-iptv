@@ -164,18 +164,31 @@ public class VicroPlayerView extends FrameLayout {
                     }
                     break; // visible: OK activa el control enfocado
                 case KeyEvent.KEYCODE_DPAD_LEFT:
-                    if(isVod()){ seekThrottled(event,-10000); return true; }
+                    // Con SeekBar enfocada, LEFT/RIGHT ajustan la posicion;
+                    // el retorno a Play es con UP (ver abajo), sin sacrificar
+                    // ni la navegacion entre controles ni el salto de tiempo.
+                    if(seek.isFocused() || isVod()){ seekThrottled(event,-10000); return true; }
                     showControls(); break;
                 case KeyEvent.KEYCODE_DPAD_RIGHT:
-                    if(isVod()){ seekThrottled(event,10000); return true; }
+                    if(playBtn.isFocused() && seek.getVisibility()==VISIBLE){
+                        showControls(); seek.requestFocus(); return true;
+                    }
+                    if(seek.isFocused() || isVod()){ seekThrottled(event,10000); return true; }
                     showControls(); break;
                 case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
                     seekThrottled(event,30000); return true;
                 case KeyEvent.KEYCODE_MEDIA_REWIND:
                     seekThrottled(event,-30000); return true;
                 case KeyEvent.KEYCODE_DPAD_UP:
+                    showControls();
+                    if(seek.isFocused()){ playBtn.requestFocus(); return true; }
+                    break;
                 case KeyEvent.KEYCODE_DPAD_DOWN:
-                    showControls(); break;
+                    showControls();
+                    if(playBtn.isFocused() && seek.getVisibility()==VISIBLE){
+                        seek.requestFocus(); return true;
+                    }
+                    break;
             }
         }
         return super.dispatchKeyEvent(event);

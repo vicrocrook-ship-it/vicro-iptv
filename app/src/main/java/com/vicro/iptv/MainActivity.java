@@ -58,6 +58,14 @@ public class MainActivity extends Activity {
     final Map<View,Models.Item> focusItems=new java.util.WeakHashMap<>();
     String pendingFocusKey=null;
     boolean lastInputWasKey=false;
+    // Fase 2.1 auditoria: long-OK explicito sobre tarjetas/filas.
+    View okDownView=null; Models.Item okDownItem=null; boolean okLongFired=false;
+    final Runnable okLongRunnable=()->{
+        if(okDownView!=null && okDownItem!=null && getCurrentFocus()==okDownView){
+            okLongFired=true;
+            toggleFavFromFocus(okDownView,okDownItem);
+        }
+    };
     HandlerLike ticker=new HandlerLike();
     static class HandlerLike{ android.os.Handler h=new android.os.Handler(android.os.Looper.getMainLooper()); }
 
@@ -260,6 +268,29 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 return handled;
+            }
+        }
+        // Long-OK explicito: no depender de que el framework genere
+        // long-click desde DPAD_CENTER. DOWN sobre tarjeta/fila arma un
+        // temporizador; si vence, favorito y el UP se consume sin abrir.
+        // Si el UP llega antes, es pulsacion corta y abre la ficha/canal.
+        if(okKey){
+            if(event.getAction()==KeyEvent.ACTION_DOWN){
+                if(event.getRepeatCount()>0 && okDownView!=null) return true;
+                View f=getCurrentFocus();
+                Models.Item it=f==null?null:focusItems.get(f);
+                if(it!=null && event.getRepeatCount()==0){
+                    okDownView=f; okDownItem=it; okLongFired=false;
+                    ticker.h.removeCallbacks(okLongRunnable);
+                    ticker.h.postDelayed(okLongRunnable,550);
+                    return true;
+                }
+            }else if(event.getAction()==KeyEvent.ACTION_UP && okDownView!=null){
+                ticker.h.removeCallbacks(okLongRunnable);
+                View v=okDownView; boolean wasLong=okLongFired;
+                okDownView=null; okDownItem=null; okLongFired=false;
+                if(!wasLong) v.performClick();
+                return true;
             }
         }
         return super.dispatchKeyEvent(event);

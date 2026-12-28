@@ -347,6 +347,68 @@ public class DpadNavigationTest {
         assertNull("long-OK abrio ficha", a.rootFrame.findViewWithTag("overlay"));
     }
 
+    @Test public void shortOkOpensAndLongOkOnlyTogglesFavorite() {
+        MainActivity a = activity();
+        List<Models.Item> items = Arrays.asList(named("sl1", "movie"));
+        RecyclerView gv = grid(a, items);
+        View card = gv.getChildAt(0);
+        assertTrue(card.requestFocusFromTouch()); idle(a);
+        shadowOf(a).setCurrentFocus(card);
+        boolean before = a.store.isFav(items.get(0));
+        // Larga: DOWN, vence el temporizador explicito, UP no abre.
+        long t = android.os.SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN,
+            KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        shadowOf(Looper.getMainLooper()).idleFor(700, TimeUnit.MILLISECONDS);
+        assertEquals(!before, a.store.isFav(items.get(0)));
+        a.dispatchKeyEvent(new KeyEvent(t, t + 700, KeyEvent.ACTION_UP,
+            KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        idle(a);
+        assertNull("UP tras long-OK abrio ficha", a.rootFrame.findViewWithTag("overlay"));
+        // Corta: DOWN+UP inmediato abre y no toca favorito.
+        shadowOf(a).setCurrentFocus(card);
+        key(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertNotNull("OK corto no abrio ficha", a.rootFrame.findViewWithTag("overlay"));
+        assertEquals(!before, a.store.isFav(items.get(0)));
+        a.closeOverlay(); idle(a);
+    }
+
+    @Test public void playerNavigationPlayToSeekBarAndBack() {
+        MainActivity a = activity();
+        VicroPlayerView pv = new VicroPlayerView(a);
+        a.rootFrame.addView(pv, new FrameLayout.LayoutParams(1920, 1080));
+        pv.layout(0, 0, 1920, 1080); idle(a);
+        android.widget.SeekBar seek = findSeekBar(pv);
+        assertNotNull(seek);
+        pv.showControlsAndFocus(); idle(a);
+        View play = focused(pv);
+        assertNotNull("Play sin foco", play);
+        assertTrue(play instanceof Button);
+        int seeks = pv.seekCountForTest;
+        // RIGHT desde Play navega a SeekBar, sin saltar tiempo.
+        pv.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT));
+        idle(a);
+        assertTrue("RIGHT no llego a SeekBar", seek.isFocused());
+        assertEquals("navegar salto tiempo", seeks, pv.seekCountForTest);
+        // Con SeekBar enfocada, RIGHT/LEFT ajustan la reproduccion.
+        pv.dispatchKeyEvent(new KeyEvent(2000, 2000, KeyEvent.ACTION_DOWN,
+            KeyEvent.KEYCODE_DPAD_RIGHT, 0));
+        assertEquals(seeks + 1, pv.seekCountForTest);
+        assertTrue(seek.isFocused());
+        pv.dispatchKeyEvent(new KeyEvent(3000, 3000, KeyEvent.ACTION_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT, 0));
+        assertEquals(seeks + 2, pv.seekCountForTest);
+        assertTrue(seek.isFocused());
+        assertTrue(pv.controlsAreVisible());
+        // UP vuelve a Play; DOWN regresa a SeekBar.
+        pv.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP));
+        idle(a);
+        assertTrue("UP no volvio a Play", play.isFocused());
+        pv.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN));
+        idle(a);
+        assertTrue("DOWN no volvio a SeekBar", seek.isFocused());
+    }
+
     @Test @Config(qualifiers = "w1920dp-h1080dp-land-finger")
     public void touchscreenWithoutLeanbackStillNavigates() {
         MainActivity a = activity();
