@@ -874,13 +874,18 @@ public class DpadNavigationTest {
         View panel = overlay.findViewWithTag("liveChannelPanel");
         assertNotNull("sin panel de canales", panel);
         assertEquals(View.GONE, panel.getVisibility());
-        assertTrue("panel tapa todo el video", panel.getWidth() < 1920);
-        assertTrue(panel.getWidth() > 0);
+        // Ojo: un hijo GONE no se mide en FrameLayout (ancho 0); el ancho
+        // real del panel se comprueba ya abierto, tras re-layout.
 
         // OK sobre el canal: lista encima, sin recargar, foco en el canal
         a.playerView.requestFocusFromTouch(); idle(a);
         pressSeeded(a, a.playerView, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("OK no abrio el panel", View.VISIBLE, panel.getVisibility());
+        a.rootFrame.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        a.rootFrame.layout(0, 0, 1920, 1080); idle(a);
+        assertTrue("panel sin ancho al abrir: " + panel.getWidth(), panel.getWidth() > 0);
+        assertTrue("panel tapa todo el video: " + panel.getWidth(), panel.getWidth() < 1920);
         assertEquals("abrir recargo el canal", "ec0", a.nowPlaying.id);
         assertEquals("ec0", focusedItemId(a));
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
