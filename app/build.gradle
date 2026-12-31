@@ -7,13 +7,34 @@ android {
         applicationId "com.vicro.iptv"
         minSdk 26
         targetSdk 34
-        versionCode 14
-        versionName "2.9-rebuild"
+        versionCode 15
+        versionName "3.0"
         ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
+    }
+    signingConfigs {
+        // Firma fija de la versión móvil estable. La clave vive SOLO en los
+        // secretos de GitHub Actions (sin respaldo, decisión de Bryan): nunca
+        // en el repo ni en el chat. Sin las variables, release no se firma.
+        release {
+            if (System.getenv("MOBILE_RELEASE_KEYSTORE")) {
+                storeFile file(System.getenv("MOBILE_RELEASE_KEYSTORE"))
+                storePassword System.getenv("MOBILE_RELEASE_STORE_PASSWORD")
+                keyAlias System.getenv("MOBILE_RELEASE_KEY_ALIAS")
+                keyPassword System.getenv("MOBILE_RELEASE_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         debug { applicationIdSuffix ".debug"; versionNameSuffix "-debug"; manifestPlaceholders = [appLabel: "Vicro TV - PRUEBA"] }
-        release { minifyEnabled false; manifestPlaceholders = [appLabel: "Vicro TV"] }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            manifestPlaceholders = [appLabel: "Vicro TV"]
+            if (System.getenv("MOBILE_RELEASE_KEYSTORE")) {
+                signingConfig signingConfigs.release
+            }
+        }
     }
     testOptions { unitTests { includeAndroidResources = true
         all { testLogging { showStandardStreams = true; exceptionFormat = "full"; events "failed", "standardOut", "standardError" } } } }
@@ -39,6 +60,8 @@ dependencies {
 
 // La CI existente solo compila assembleDebug (sin permiso para editar el
 // workflow): las pruebas unitarias corren como parte de esa compilación.
+// La estable (assembleRelease) también exige las pruebas antes de empaquetar.
 afterEvaluate {
     tasks.named("assembleDebug").configure { dependsOn("testDebugUnitTest") }
+    tasks.named("assembleRelease").configure { dependsOn("testDebugUnitTest") }
 }

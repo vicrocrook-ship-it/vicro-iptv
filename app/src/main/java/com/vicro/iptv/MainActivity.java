@@ -1901,7 +1901,7 @@ public class MainActivity extends Activity {
         for(Button b:new Button[]{favs,pin,reload,upd,logout}){
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.topMargin=dp(12); col.addView(b,p);
         }
-        TextView ver=tv("Vicro TV "+Updater.currentVersionName(this)+" · Entretenimiento sin límites · ExoPlayer Media3 + respaldo VLC",12,MUT,false);
+        TextView ver=tv("Vicro TV "+Updater.currentVersionName(this)+"\n"+Credits.TEXT,12,MUT,false);
         ver.setGravity(Gravity.CENTER); ver.setPadding(0,dp(20),0,0); col.addView(ver);
     }
     /** Favoritos de todo tipo (vivo, peliculas y series), no solo TV. */
