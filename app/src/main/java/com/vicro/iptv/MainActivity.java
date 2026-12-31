@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
     XtreamClient client=new XtreamClient();
     CatalogCache catalogCache; boolean updateChecked=false; Updater.Info pendingUpdate; boolean pendingInstall=false;
     Store store; Models.Account account;
+    RemoteConfig.Season season=new RemoteConfig.Season(); // temporada remota (Navidad…), normal si no hay
     FrameLayout content; LinearLayout bottomNav; FrameLayout rootFrame;
     View splashView; // arranque breve sobre el contenido; no bloquea la sesión guardada
     String tab="home";
@@ -128,9 +129,20 @@ public class MainActivity extends Activity {
             if(prev!=null)prev.uncaughtException(th,t);
         });
         Updater.init(this);
+        // Temporada remota: caché al instante y refresco detrás, sin bloquear arranque.
+        // Sin internet o config rota = diseño normal, como siempre.
+        season=RemoteConfig.cached(this);
+        RemoteConfig.refresh(this,(s,changed)->{
+            season=s;
+            if(rootFrame!=null) rootFrame.setBackgroundColor(s.colorFondo!=0?s.colorFondo:BG);
+            // Solo repintar si no hay ficha/reproductor encima: nunca interrumpir video.
+            if(changed && inShell && content!=null && !fullscreenOpen
+                && rootFrame.findViewWithTag("overlay")==null) selectTab(tab);
+        });
         store=new Store(this);
         catalogCache=new CatalogCache(new java.io.File(getFilesDir(),"catalog-cache"));
-        rootFrame=new FrameLayout(this); rootFrame.setBackgroundColor(BG);
+        rootFrame=new FrameLayout(this);
+        rootFrame.setBackgroundColor(season.colorFondo!=0?season.colorFondo:BG);
         setContentView(rootFrame);
         showSplash(); // capa visual breve; debajo sigue el flujo normal sin esperar
         initPlayer();
@@ -1001,12 +1013,35 @@ public class MainActivity extends Activity {
         h.addView(search);
         return h;
     }
+    /** Banner de temporada remota: solo aparece si config-temporada.json lo activa. */
+    void addSeasonBanner(LinearLayout col){
+        if(season==null||!season.visible()) return;
+        LinearLayout card=new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
+        card.setTag("seasonBanner");
+        int accent=season.colorAcento!=0?season.colorAcento:ORANGE;
+        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[]{season.colorFondo!=0?season.colorFondo:PANEL2,accent});
+        bg.setCornerRadius(dp(16)); card.setBackground(bg);
+        if(!season.bannerUrl.isEmpty()){
+            ImageView img=new ImageView(this); img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            img.setContentDescription("Banner de temporada");
+            ImageLoader.get(this).load(season.bannerUrl,img,dp(720),dp(300));
+            card.addView(img,new LinearLayout.LayoutParams(-1,dp(150)));
+        }
+        if(!season.mensaje.isEmpty()){
+            TextView m=tv(season.mensaje,16,TXT,true);
+            m.setPadding(dp(16),dp(12),dp(16),dp(12)); card.addView(m);
+        }
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.setMargins(dp(16),dp(4),dp(16),dp(12)); col.addView(card,lp);
+    }
     void showHome(){
         content.removeAllViews();
         ScrollView sv=new ScrollView(this); sv.setTag("detailScroll");
         LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
         sv.addView(col); content.addView(sv);
         col.addView(header("Vicro TV"));
+        addSeasonBanner(col);
         // Hero
         Models.Item hero=!movies.isEmpty()?movies.get(new Random().nextInt(Math.min(movies.size(),20))):(!live.isEmpty()?live.get(0):null);
         if(hero!=null){

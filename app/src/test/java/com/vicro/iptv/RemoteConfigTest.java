@@ -3,10 +3,22 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Robolectric;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class RemoteConfigTest {
+    @Test public void bannerTemporadaEnInicioYSinConfigNo(){
+        MainActivity a=Robolectric.buildActivity(MainActivity.class).create().start().resume().visible().get();
+        a.showShell(); a.season=RemoteConfig.parse(
+            "{\"activo\":true,\"tema\":\"navidad\",\"mensaje\":\"Feliz Navidad\"}");
+        a.showHome();
+        assertNotNull(a.rootFrame.findViewWithTag("seasonBanner"));
+        a.season=new RemoteConfig.Season(); a.showHome();
+        assertNull(a.rootFrame.findViewWithTag("seasonBanner"));
+    }
     @Test public void navidadParseaYSeMuestra(){
         RemoteConfig.Season s=RemoteConfig.parse(
             "{\"activo\":true,\"tema\":\"navidad\",\"mensaje\":\"Feliz Navidad\","
