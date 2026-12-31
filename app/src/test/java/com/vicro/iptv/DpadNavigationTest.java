@@ -1067,4 +1067,29 @@ public class DpadNavigationTest {
         assertNull("mostro temporada 1", findByCd(overlay, "item:episode:e1"));
         assertTrue("foco no volvio al episodio", e3.isFocused());
     }
+    @Test public void seriesBackReturnsToSameSeasonAndFocus() {
+        MainActivity a = activity();
+        Models.Item serie = seedSeries(a);
+        a.showShell(); idle(a); a.tab = "series";
+        a.showSeriesDetail(serie); idle(a);
+        View overlay = a.rootFrame.findViewWithTag("overlay");
+        View e2 = findByCd(overlay, "item:episode:e2");
+        assertNotNull(e2);
+        e2.performClick(); idle(a);
+        assertTrue(a.fullscreenOpen);
+        assertEquals("e2", a.nowPlaying.id);
+        // BACK: misma serie y temporada, foco en el episodio
+        a.onBackPressed(); idle(a);
+        overlay = a.rootFrame.findViewWithTag("overlay");
+        assertNotNull("BACK salto al catalogo", overlay);
+        assertFalse(a.fullscreenOpen);
+        View e2Again = findByCd(overlay, "item:episode:e2");
+        assertNotNull("no volvio a la temporada 1", e2Again);
+        assertTrue("foco no volvio al episodio", e2Again.isFocused());
+        // BACK desde la ficha: catalogo de series
+        a.onBackPressed(); idle(a);
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+        assertEquals("series", a.tab);
+    }
+
 }

@@ -2073,6 +2073,21 @@ public class MainActivity extends Activity {
     void returnFromOverlay(){
         boolean direct=liveDirectFullscreen;
         liveDirectFullscreen=false;
+        // Series B: BACK desde un episodio con contexto vuelve a la
+        // misma serie/temporada/foco, no al catalogo general. El
+        // origen del catalogo se conserva para el BACK final de la
+        // ficha. Seguir viendo sin contexto: comportamiento anterior.
+        if(fullscreenOpen && seriesCtxMatches(nowPlaying)){
+            seriesCtxSeason=seasonOfEpisode(nowPlaying);
+            seriesCtxEpisodeId=nowPlaying.id;
+            View origin=overlayReturnFocus.isEmpty()?null
+                :overlayReturnFocus.get(overlayReturnFocus.size()-1);
+            closeOverlay();
+            showSeriesDetail(seriesCtxItem);
+            if(!overlayReturnFocus.isEmpty())
+                overlayReturnFocus.set(overlayReturnFocus.size()-1,origin);
+            return;
+        }
         closeOverlay();
         if(content==null) return; // sin shell (login) no hay pestaña que repintar
         if(direct){
