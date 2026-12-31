@@ -63,6 +63,9 @@ public class MainActivity extends Activity {
     final List<Models.Item> livePanelShown=new ArrayList<>();
     LinearLayout livePanelMenu=null; TextView livePanelTitle=null, livePanelEmpty=null;
     Runnable onChannelPicked=null; boolean panelOpenedByOk=false;
+    // Fase A Premium: TV en vivo entra directo a fullscreen (sin
+    // miniplayer); BACK sin panel vuelve al inicio/riel.
+    boolean liveDirectFullscreen=false; EditText livePanelSearch=null;
     // Fase 2 TV Box: foco de origen del overlay y mapa vista->item (MENU/long-OK favorito)
     final java.util.List<View> overlayReturnFocus=new java.util.ArrayList<>(); // admite null (sin foco origen)
     final Map<View,Models.Item> focusItems=new java.util.WeakHashMap<>();
@@ -254,7 +257,10 @@ public class MainActivity extends Activity {
             if(livePanelOpen()){
                 boolean inList=f!=null && livePanelList!=null && isDescendant(livePanelList,f);
                 boolean inMenu=f!=null && livePanelMenu!=null && isDescendant(livePanelMenu,f);
+                boolean inSearch=f!=null && f==livePanelSearch;
                 if(event.getAction()==KeyEvent.ACTION_DOWN){
+                    if(inSearch && (kc==KeyEvent.KEYCODE_DPAD_RIGHT
+                            || kc==KeyEvent.KEYCODE_DPAD_DOWN)){ focusPanelRow(); return true; }
                     if(kc==KeyEvent.KEYCODE_DPAD_LEFT && inList){ focusPanelMenu(); return true; }
                     if(kc==KeyEvent.KEYCODE_DPAD_LEFT && inMenu) return true;
                     if(kc==KeyEvent.KEYCODE_DPAD_RIGHT && inMenu){ focusPanelRow(); return true; }
@@ -384,7 +390,9 @@ public class MainActivity extends Activity {
                     if(idx<0){ pool=live; for(int i=0;i<pool.size();i++) if(pool.get(i).id.equals(nowPlaying.id)){ idx=i; break; } }
                     if(idx>=0 && !pool.isEmpty()){
                         Models.Item ch=pool.get((idx+dir+pool.size())%pool.size());
-                        playUrl(ch,urlFor(ch),true); toast(ch.name); showLive();
+                        toast(ch.name);
+                        if(landscape()){ liveDirectFullscreen=true; openFullscreen(ch,urlFor(ch)); }
+                        else { playUrl(ch,urlFor(ch),true); showLive(); }
                     }
                     return true;
                 }
@@ -659,7 +667,9 @@ public class MainActivity extends Activity {
             player.prepare();
             if(resume>5000) player.seekTo(resume);
             player.play();
-            if("live".equals(it.type)) lastChannel=it;
+            if("live".equals(it.type)){ lastChannel=it;
+                try{ store.put("lastLiveId:"+client.server+"|"+client.user,it.id); }catch(Throwable ignored){}
+            }
         }catch(Throwable t){
             logError("playUrl",t);
             showPlayError("Algo falló al abrir el reproductor. Prueba de nuevo.");
@@ -1119,7 +1129,7 @@ public class MainActivity extends Activity {
         if(!t.equals(tab)) gridQuery="";
         tab=t; paintNav();
         if(t.equals("home")) showHome();
-        else if(t.equals("live")) showLive();
+        else if(t.equals("live")){ if(landscape()) enterLiveDirect(); else showLive(); }
         else if(t.equals("movie")) showGrid("movie");
         else if(t.equals("series")) showGrid("series");
         else showProfile();
@@ -1466,6 +1476,52 @@ public class MainActivity extends Activity {
     // Etapa A TV Box: estado real de la lista (carga/vacio/error), nunca
     // una lista en blanco sin explicacion.
     String liveLoadState="loading"; String liveLoadError="";
+    /** Fase A Premium: TV en vivo directo a pantalla completa.
+     *  Ultimo canal visto (memoria o persistido por cuenta) o el primero.
+     *  Sin canales todavia: estado carga/error con reintentar, nunca el
+     *  miniplayer. showLive() queda solo para vertical (componentes
+     *  compartidos ChannelAdapter/filterLive/makeChannelList intactos). */
+    void enterLiveDirect(){
+        if(fullscreenOpen && rootFrame.findViewWithTag("overlay")!=null
+                && nowPlaying!=null && "live".equals(nowPlaying.type)) return;
+        if(live.isEmpty()){
+            content.removeAllViews();
+            LinearLayout c=new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL);
+            c.setGravity(Gravity.CENTER); c.setTag("liveDirectState");
+            boolean error="error".equals(liveLoadState);
+            TextView t=tv(error?"No se pudieron cargar los canales."
+                    +(liveLoadError.isEmpty()?"":"\n"+liveLoadError)
+                    :"Cargando canales…",16,MUT,false);
+            t.setGravity(Gravity.CENTER); t.setPadding(dp(24),0,dp(24),dp(14)); c.addView(t);
+            if(error){
+                Button retry=btn("Reintentar",true); retry.setTag("liveDirectRetry");
+                retry.setOnClickListener(v->{ liveLoadState="loading"; liveLoadError="";
+                    enterLiveDirect(); loadAll(); });
+                c.addView(retry);
+            } else c.addView(new ProgressBar(this));
+            content.addView(c,new FrameLayout.LayoutParams(-1,-1));
+            focusFirst(c);
+            return;
+        }
+        Models.Item ch=null;
+        if(nowPlaying!=null && "live".equals(nowPlaying.type))
+            for(Models.Item it:live) if(it.id!=null&&it.id.equals(nowPlaying.id)){ ch=it; break; }
+        if(ch==null && lastChannel!=null)
+            for(Models.Item it:live) if(it.id!=null&&it.id.equals(lastChannel.id)){ ch=it; break; }
+        if(ch==null){
+            String saved=store.get("lastLiveId:"+client.server+"|"+client.user,"");
+            if(!saved.isEmpty())
+                for(Models.Item it:live) if(saved.equals(it.id)){ ch=it; break; }
+        }
+        if(ch==null) ch=live.get(0);
+        // El overlay debe contener el canal actual: si el filtro guardado
+        // lo deja fuera, se limpia el filtro (no el canal).
+        boolean inFilter=false;
+        for(Models.Item it:filterLive()) if(it.id!=null&&it.id.equals(ch.id)){ inFilter=true; break; }
+        if(!inFilter){ liveGroup="all"; liveCat="all"; liveFavOnly=false; liveQuery=""; liveShowCats=false; }
+        liveDirectFullscreen=true;
+        openFullscreen(ch,urlFor(ch));
+    }
     void showLive(){
         content.removeAllViews();
         boolean twoCol=landscape();
@@ -1707,7 +1763,9 @@ public class MainActivity extends Activity {
             row.setClickable(true); row.setFocusable(true); row.setFocusableInTouchMode(false);
             row.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
             row.setContentDescription("item:"+ch.key()); focusItems.put(row,ch);
-            row.setOnClickListener(v->{ closeOverlay(); tab="live"; paintNav(); playUrl(ch,urlFor(ch),true); showLive(); });
+            row.setOnClickListener(v->{ closeOverlay(); tab="live"; paintNav();
+                if(landscape()){ liveDirectFullscreen=true; openFullscreen(ch,urlFor(ch)); }
+                else { playUrl(ch,urlFor(ch),true); showLive(); } });
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.bottomMargin=dp(8);
             rows.addView(row,p);
             // EPG por canal visible; precarga también la guía del siguiente en zapping.
@@ -1898,7 +1956,9 @@ public class MainActivity extends Activity {
     void openItem(Models.Item it){
         if(BuildConfig.DEBUG) Log.d("VicroPoster","openItem id="+(it==null?"null":it.id)+" name="+(it==null?"null":it.name)+" type="+(it==null?"null":it.type));
         if(it==null||it.id==null||it.id.trim().isEmpty()){ toast("Este título viene incompleto del servidor"); return; }
-        if("live".equals(it.type)){ tab="live"; paintNav(); playUrl(it,urlFor(it),true); showLive(); }
+        if("live".equals(it.type)){ tab="live"; paintNav();
+            if(landscape()){ liveDirectFullscreen=true; openFullscreen(it,urlFor(it)); }
+            else { playUrl(it,urlFor(it),true); showLive(); } }
         else if("movie".equals(it.type)) showMovieDetail(it);
         else if("episode".equals(it.type)) openFullscreen(it,urlFor(it)); // Seguir viendo: el episodio suena, no abre ficha con id de episodio
         else showSeriesDetail(it);
@@ -1927,7 +1987,7 @@ public class MainActivity extends Activity {
     void closeOverlay(){
         onChannelPicked=null; panelOpenedByOk=false;
         livePanel=null; livePanelList=null; livePanelAdapter=null;
-        livePanelMenu=null; livePanelTitle=null; livePanelEmpty=null;
+        livePanelMenu=null; livePanelTitle=null; livePanelEmpty=null; livePanelSearch=null;
         if(playerView!=null) playerView.setControlsListener(null);
         View o=rootFrame.findViewWithTag("overlay");
         if(o!=null) rootFrame.removeView(o);
@@ -1960,10 +2020,22 @@ public class MainActivity extends Activity {
             }catch(Throwable ignored){}
         });
     }
-    /** Volver del fullscreen sin reconstruir TV: el miniplayer recibe la misma vista. */
+    /** Volver del fullscreen. Fase A: si TV entro directo, BACK sin panel
+     *  regresa al inicio/riel (selectTab pausa el canal: sin audio
+     *  fantasma) y el foco queda en "TV en vivo" del riel. */
     void returnFromOverlay(){
+        boolean direct=liveDirectFullscreen;
+        liveDirectFullscreen=false;
         closeOverlay();
         if(content==null) return; // sin shell (login) no hay pestaña que repintar
+        if(direct){
+            selectTab("home");
+            if(bottomNav!=null) bottomNav.post(()->{
+                View b=bottomNav.findViewWithTag("live");
+                if(b!=null && !b.requestFocusFromTouch()) b.requestFocus();
+            });
+            return;
+        }
         if("live".equals(tab) && content!=null){
             View vb=content.findViewWithTag("liveVideoBox");
             if(vb instanceof ViewGroup){ attachPlayer((ViewGroup)vb); return; }
@@ -2199,6 +2271,7 @@ public class MainActivity extends Activity {
         livePanelMenu.setTag("livePanelMenu");
         menuScroll.addView(livePanelMenu);
         menuCol.addView(menuScroll,new LinearLayout.LayoutParams(-1,0,1));
+        addPanelMenuItem("🔍 Buscar","__search");
         addPanelMenuItem("☰ Lista de canales","all");
         addPanelMenuItem("⭐ Favoritos","__fav");
         for(String[] g:groupsPresent(liveCats)) addPanelMenuItem(g[1],g[0]);
@@ -2207,6 +2280,19 @@ public class MainActivity extends Activity {
         LinearLayout listCol=new LinearLayout(this);
         listCol.setOrientation(LinearLayout.VERTICAL);
         listCol.setPadding(dp(10),dp(18),dp(14),dp(12));
+        livePanelSearch=input("Buscar canal…",false);
+        livePanelSearch.setTag("livePanelSearch"); livePanelSearch.setText(liveQuery);
+        livePanelSearch.setTextSize(15);
+        livePanelSearch.setPadding(dp(16),dp(10),dp(16),dp(10));
+        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(46));
+        sp.setMargins(dp(4),0,dp(4),dp(10)); listCol.addView(livePanelSearch,sp);
+        livePanelSearch.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){
+                liveQuery=s.toString(); refreshLivePanel();
+            }
+            public void afterTextChanged(Editable s){}
+        });
         livePanelTitle=tv("Canales",17,TXT,true);
         livePanelTitle.setTag("livePanelTitle"); livePanelTitle.setMaxLines(1);
         livePanelTitle.setEllipsize(TextUtils.TruncateAt.END);
@@ -2251,12 +2337,19 @@ public class MainActivity extends Activity {
         }
     }
     void selectPanelSection(String id){
+        if("__search".equals(id)){
+            if(livePanelSearch!=null && !livePanelSearch.requestFocusFromTouch())
+                livePanelSearch.requestFocus();
+            return;
+        }
         if("__fav".equals(id)){ liveFavOnly=true; }
         else{
             liveFavOnly=false; liveGroup=id; liveCat="all";
             liveShowCats=!"all".equals(id);
         }
         liveQuery="";
+        if(livePanelSearch!=null && livePanelSearch.getText().length()>0)
+            livePanelSearch.setText("");
         paintPanelMenu(); refreshLivePanel();
     }
     void refreshLivePanel(){

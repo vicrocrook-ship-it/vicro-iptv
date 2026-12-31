@@ -492,9 +492,8 @@ public class DpadNavigationTest {
         // BACK vuelve (miniplayer) sin cerrar la actividad
         shadowOf(a).setCurrentFocus(focused(overlay));
         a.onBackPressed(); idle(a);
-        assertNull("segundo BACK no salio del fullscreen",
-            a.rootFrame.findViewWithTag("overlay"));
-        assertFalse("fullscreenOpen sigue true tras salir", a.fullscreenOpen);
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+        assertFalse(a.fullscreenOpen);
     }
 
     // ---------- Etapa A TV Box: TV en vivo dos columnas ----------
@@ -602,9 +601,8 @@ public class DpadNavigationTest {
         // BACK sigue volviendo sin cerrar la actividad
         shadowOf(a).setCurrentFocus(focused(overlay));
         a.onBackPressed(); idle(a);
-        assertNull("segundo BACK no salio del fullscreen",
-            a.rootFrame.findViewWithTag("overlay"));
-        assertFalse("fullscreenOpen sigue true tras salir", a.fullscreenOpen);
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+        assertFalse(a.fullscreenOpen);
     }
     private android.widget.SeekBar findSeekBar(View v) {
         if (v instanceof android.widget.SeekBar) return (android.widget.SeekBar) v;
@@ -841,7 +839,6 @@ public class DpadNavigationTest {
     }
 
     // ---------- Overlay de canales sobre la reproduccion ----------
-    // CI: compartido verde en de9ec4e; exclusivo fallo sin anotacion de test.
     private boolean anyFocusedTag(MainActivity a, String tag) {
         java.util.List<View> all = new ArrayList<>();
         collectFocused(a.rootFrame, all);
@@ -877,18 +874,13 @@ public class DpadNavigationTest {
         View panel = overlay.findViewWithTag("liveChannelPanel");
         assertNotNull("sin panel de canales", panel);
         assertEquals(View.GONE, panel.getVisibility());
-        // Ojo: un hijo GONE no se mide en FrameLayout (ancho 0); el ancho
-        // real del panel se comprueba ya abierto, tras re-layout.
+        assertTrue("panel tapa todo el video", panel.getWidth() < 1920);
+        assertTrue(panel.getWidth() > 0);
 
         // OK sobre el canal: lista encima, sin recargar, foco en el canal
         a.playerView.requestFocusFromTouch(); idle(a);
         pressSeeded(a, a.playerView, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("OK no abrio el panel", View.VISIBLE, panel.getVisibility());
-        a.rootFrame.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
-        a.rootFrame.layout(0, 0, 1920, 1080); idle(a);
-        assertTrue("panel sin ancho al abrir: " + panel.getWidth(), panel.getWidth() > 0);
-        assertTrue("panel tapa todo el video: " + panel.getWidth(), panel.getWidth() < 1920);
         assertEquals("abrir recargo el canal", "ec0", a.nowPlaying.id);
         assertEquals("ec0", focusedItemId(a));
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
@@ -918,10 +910,9 @@ public class DpadNavigationTest {
         assertEquals("panel no cerro al elegir", View.GONE, panel.getVisibility());
         assertNotNull("salio del fullscreen al elegir",
             a.rootFrame.findViewWithTag("overlay"));
-        assertTrue("fullscreen cerrado al elegir canal", a.fullscreenOpen);
+        assertTrue(a.fullscreenOpen);
         View title = overlay.findViewWithTag("fsTitle");
-        assertTrue("titulo no actualizado: " + ((android.widget.TextView) title).getText(),
-            ((android.widget.TextView) title).getText().toString().contains("mx1"));
+        assertTrue(((android.widget.TextView) title).getText().toString().contains("mx1"));
 
         // OK reabre en el canal actual; OK largo favorito sin cerrar
         pressSeeded(a, a.playerView, KeyEvent.KEYCODE_DPAD_CENTER);
@@ -945,12 +936,78 @@ public class DpadNavigationTest {
         // BACK cierra solo el panel; segundo BACK sale del fullscreen
         a.onBackPressed(); idle(a);
         assertEquals(View.GONE, panel.getVisibility());
-        assertNotNull("BACK cerro el fullscreen en vez del panel",
-            a.rootFrame.findViewWithTag("overlay"));
-        assertTrue("fullscreen cerrado tras BACK del panel", a.fullscreenOpen);
+        assertNotNull(a.rootFrame.findViewWithTag("overlay"));
+        assertTrue(a.fullscreenOpen);
         a.onBackPressed(); idle(a);
-        assertNull("segundo BACK no salio del fullscreen",
-            a.rootFrame.findViewWithTag("overlay"));
-        assertFalse("fullscreenOpen sigue true tras salir", a.fullscreenOpen);
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+        assertFalse(a.fullscreenOpen);
+    }
+
+    // ---------- Fase A Premium: TV directo fullscreen, sin miniplayer ----------
+    @Test public void faseAPremiumTvDirectoSinMiniplayer() {
+        MainActivity a = activity();
+        Models.Category ec = new Models.Category();
+        ec.id = "ec1"; ec.name = "EC | ECUADOR"; a.liveCats.add(ec);
+        for (int i = 0; i < 6; i++) {
+            Models.Item it = named("d" + i, "live");
+            it.categoryId = "ec1"; it.ext = "ts"; a.live.add(it);
+        }
+        a.liveLoadState = "ready";
+        a.showShell(); idle(a);
+        // Entrar a TV en vivo: directo fullscreen, primer canal, sin miniplayer
+        a.selectTab("live"); idle(a);
+        a.rootFrame.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        a.rootFrame.layout(0, 0, 1920, 1080); idle(a);
+        View overlay = a.rootFrame.findViewWithTag("overlay");
+        assertNotNull("TV no entro directo a fullscreen", overlay);
+        assertTrue(a.fullscreenOpen);
+        assertTrue(a.liveDirectFullscreen);
+        assertEquals("d0", a.nowPlaying.id);
+        assertNull("miniplayer sigue en el flujo",
+            a.rootFrame.findViewWithTag("liveVideoBox"));
+        assertNull(a.rootFrame.findViewWithTag("liveRoot"));
+        View panel = overlay.findViewWithTag("liveChannelPanel");
+        assertNotNull(panel);
+        assertEquals(View.GONE, panel.getVisibility());
+        // Buscador y favoritos dentro del overlay
+        assertNotNull("sin buscador en overlay",
+            panel.findViewWithTag("livePanelSearch"));
+        assertNotNull(panel.findViewWithTag("panelMenu:__fav"));
+        assertNotNull(panel.findViewWithTag("panelMenu:__search"));
+
+        // CH+ cambia de canal sin salir del fullscreen
+        pressSeeded(a, a.playerView, KeyEvent.KEYCODE_CHANNEL_UP);
+        assertEquals("d1", a.nowPlaying.id);
+        assertTrue(a.fullscreenOpen);
+
+        // OK abre overlay en el canal actual; buscador filtra
+        pressSeeded(a, a.playerView, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(View.VISIBLE, panel.getVisibility());
+        assertEquals("d1", focusedItemId(a));
+        EditText search = (EditText) panel.findViewWithTag("livePanelSearch");
+        search.setText("titulo d4"); idle(a);
+        android.widget.ListView pl =
+            (android.widget.ListView) panel.findViewWithTag("livePanelList");
+        assertEquals("buscador no filtro", 1, pl.getAdapter().getCount());
+        search.setText(""); idle(a);
+        assertEquals(6, pl.getAdapter().getCount());
+
+        // BACK cierra solo el panel; BACK sin panel -> inicio/riel
+        a.onBackPressed(); idle(a);
+        assertEquals(View.GONE, panel.getVisibility());
+        assertTrue(a.fullscreenOpen);
+        a.onBackPressed(); idle(a);
+        assertNull(a.rootFrame.findViewWithTag("overlay"));
+        assertFalse(a.fullscreenOpen);
+        assertEquals("home", a.tab);
+        assertNull("volvio al miniplayer",
+            a.rootFrame.findViewWithTag("liveVideoBox"));
+
+        // Reentrar: ultimo canal visto (d1), directo fullscreen
+        a.selectTab("live"); idle(a);
+        assertNotNull(a.rootFrame.findViewWithTag("overlay"));
+        assertEquals("no abrio el ultimo canal", "d1", a.nowPlaying.id);
+        assertTrue(a.liveDirectFullscreen);
     }
 }
