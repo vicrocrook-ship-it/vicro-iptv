@@ -544,8 +544,10 @@ public class MainActivity extends Activity {
             @Override public void onTracksChanged(Tracks tracks){ onAudioTracks(tracks); }
             @Override public void onPlaybackStateChanged(int state){
                 if(state==Player.STATE_READY) retryCount=0;
-                if(state==Player.STATE_ENDED && nowPlaying!=null && !"live".equals(nowPlaying.type))
+                if(state==Player.STATE_ENDED && nowPlaying!=null && !"live".equals(nowPlaying.type)){
                     store.saveHistory(nowPlaying,0,player.getDuration());
+                    handleEpisodeEnded();
+                }
             }
         });
         playerView=new VicroPlayerView(this);
@@ -602,6 +604,8 @@ public class MainActivity extends Activity {
     }
     void onPlayError(PlaybackException e){
         if(nowPlaying==null) return;
+        nextEpisodeShownToken=playToken; // error: no ofrecer siguiente
+        if(nextEpisodeBtn!=null) nextEpisodeBtn.setVisibility(View.GONE);
         // En vivo: alternar de formato una vez (m3u8<->ts, otra ext -> m3u8)
         if("live".equals(nowPlaying.type) && !triedAlt){
             triedAlt=true;
@@ -2000,6 +2004,29 @@ public class MainActivity extends Activity {
         }
         return null;
     }
+
+    /** Series C: al terminar, boton manual "Siguiente episodio".
+     *  playToken protege contra doble avance (STATE_ENDED repetido o
+     *  tras error). Sin precarga ni conexion adicional. */
+    void handleEpisodeEnded(){
+        if(!fullscreenOpen || !seriesCtxMatches(nowPlaying)) return;
+        if(nextEpisodeShownToken==playToken) return;
+        Models.Item next=nextEpisodeAfter(nowPlaying);
+        if(next==null || nextEpisodeBtn==null) return;
+        nextEpisodeShownToken=playToken;
+        nextEpisodeItem=next;
+        nextEpisodeBtn.setText("Siguiente episodio ▶  T"+next.season+" E"+next.episodeNum);
+        nextEpisodeBtn.setVisibility(View.VISIBLE);
+        nextEpisodeBtn.requestFocusFromTouch();
+    }
+    void playNextEpisode(){
+        Models.Item next=nextEpisodeItem;
+        if(next==null) return;
+        nextEpisodeItem=null;
+        if(nextEpisodeBtn!=null) nextEpisodeBtn.setVisibility(View.GONE);
+        seriesCtxSeason=next.season; seriesCtxEpisodeId=next.id;
+        openFullscreen(next,client.seriesUrl(next.id,next.ext));
+    }
     void openItem(Models.Item it){
         if(BuildConfig.DEBUG) Log.d("VicroPoster","openItem id="+(it==null?"null":it.id)+" name="+(it==null?"null":it.name)+" type="+(it==null?"null":it.type));
         if(it==null||it.id==null||it.id.trim().isEmpty()){ toast("Este título viene incompleto del servidor"); return; }
@@ -2321,6 +2348,18 @@ public class MainActivity extends Activity {
             np.setMargins(0,dp(70),dp(10),0); o.addView(next,np);
         }
         if("live".equals(it.type)) buildLivePanel(o);
+        // Series C: boton siguiente episodio (oculto hasta STATE_ENDED)
+        nextEpisodeBtn=btn("Siguiente episodio ▶",true);
+        nextEpisodeBtn.setTag("nextEpisode");
+        nextEpisodeBtn.setVisibility(View.GONE);
+        nextEpisodeBtn.setOnClickListener(v->playNextEpisode());
+        FrameLayout.LayoutParams nbp=new FrameLayout.LayoutParams(-2,-2,
+            Gravity.END|Gravity.BOTTOM);
+        nbp.setMargins(0,0,dp(28),dp(96));
+        o.addView(nextEpisodeBtn,nbp);
+        if(seriesCtxMatches(it)){
+            seriesCtxSeason=seasonOfEpisode(it); seriesCtxEpisodeId=it.id;
+        }
         // Etapa B: la barra superior y el zapping se ocultan/muestran
         // junto con los controles del reproductor (3,5 s / OK).
         // Con el panel de canales abierto, el chrome queda oculto.

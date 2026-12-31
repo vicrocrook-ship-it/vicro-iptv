@@ -1067,6 +1067,7 @@ public class DpadNavigationTest {
         assertNull("mostro temporada 1", findByCd(overlay, "item:episode:e1"));
         assertTrue("foco no volvio al episodio", e3.isFocused());
     }
+
     @Test public void seriesBackReturnsToSameSeasonAndFocus() {
         MainActivity a = activity();
         Models.Item serie = seedSeries(a);
@@ -1092,4 +1093,36 @@ public class DpadNavigationTest {
         assertEquals("series", a.tab);
     }
 
+    @Test public void seriesNextEpisodeManualSeasonJumpNoDouble() {
+        MainActivity a = activity();
+        seedSeries(a);
+        a.showShell(); idle(a); a.tab = "series";
+        Models.Item e2 = a.seriesCtxEpisodes.get("1").get(1);
+        a.openFullscreen(e2, a.client.seriesUrl(e2.id, e2.ext)); idle(a);
+        View overlay = a.rootFrame.findViewWithTag("overlay");
+        View btn = overlay.findViewWithTag("nextEpisode");
+        assertNotNull(btn);
+        assertEquals(View.GONE, btn.getVisibility());
+        // Termina e2: boton visible una sola vez (doble ENDED no duplica)
+        a.handleEpisodeEnded(); idle(a);
+        assertEquals(View.VISIBLE, btn.getVisibility());
+        assertTrue(btn.isFocused());
+        a.handleEpisodeEnded(); idle(a);
+        assertEquals("e2", a.nowPlaying.id);
+        // OK manual: salta a temporada 2 episodio 1, mismo reproductor
+        btn.performClick(); idle(a);
+        assertEquals("e3", a.nowPlaying.id);
+        assertEquals("2", a.seriesCtxSeason);
+        assertTrue(a.fullscreenOpen);
+        // Ultimo episodio: al terminar no hay boton
+        overlay = a.rootFrame.findViewWithTag("overlay");
+        View btn2 = overlay.findViewWithTag("nextEpisode");
+        a.handleEpisodeEnded(); idle(a);
+        assertEquals(View.GONE, btn2.getVisibility());
+        // BACK desde e3 vuelve a la serie en temporada 2
+        a.onBackPressed(); idle(a);
+        overlay = a.rootFrame.findViewWithTag("overlay");
+        assertNotNull(overlay);
+        assertNotNull(findByCd(overlay, "item:episode:e3"));
+    }
 }
