@@ -1,6 +1,8 @@
 name: Android Mobile Release APK
 on:
-  workflow_dispatch:
+    push:
+        branches: [vicro-native-rebuild]
+                paths: ['.github/workflows/android-mobile-release.yml']
 permissions:
   contents: read
 concurrency:
