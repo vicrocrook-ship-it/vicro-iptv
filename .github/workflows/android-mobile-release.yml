@@ -1,0 +1,83 @@
+name: Android Mobile Release APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vicro-mobile-release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: vicro-native-rebuild
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Android SDK + NDK r26
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;26.3.11579264"
+      - name: Firma fija móvil (secretos, sin respaldo)
+        env:
+          KS_B64: ${{ secrets.MOBILE_RELEASE_KEYSTORE_B64 }}
+          KS_STORE_PW: ${{ secrets.MOBILE_RELEASE_STORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.MOBILE_RELEASE_KEY_ALIAS }}
+          KS_KEY_PW: ${{ secrets.MOBILE_RELEASE_KEY_PASSWORD }}
+          KS_CERT: ${{ secrets.MOBILE_RELEASE_CERT_SHA256 }}
+        run: |
+          for v in KS_B64 KS_STORE_PW KS_ALIAS KS_KEY_PW KS_CERT; do
+            if [ -z "${!v}" ]; then echo "FALTA secreto $v"; exit 1; fi
+          done
+          printf '%s' "$KS_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/mobile-release.keystore"
+          test -s "$RUNNER_TEMP/mobile-release.keystore"
+          chmod 600 "$RUNNER_TEMP/mobile-release.keystore"
+          {
+            echo "MOBILE_RELEASE_KEYSTORE=$RUNNER_TEMP/mobile-release.keystore"
+            echo "MOBILE_RELEASE_STORE_PASSWORD=$KS_STORE_PW"
+            echo "MOBILE_RELEASE_KEY_ALIAS=$KS_ALIAS"
+            echo "MOBILE_RELEASE_KEY_PASSWORD=$KS_KEY_PW"
+            echo "MOBILE_RELEASE_CERT_SHA256=$KS_CERT"
+          } >> "$GITHUB_ENV"
+      - name: Verificar wrapper Gradle 8.9
+        run: |
+          chmod +x gradlew
+          ./gradlew --version
+      - name: Código fuente FFmpeg 6.0 (oficial, tag n6.0)
+        run: |
+          git clone --depth 1 --branch n6.0 https://git.ffmpeg.org/ffmpeg.git /tmp/ffmpeg-6.0
+          git -C /tmp/ffmpeg-6.0 rev-parse HEAD
+          test -f /tmp/ffmpeg-6.0/libavcodec/avcodec.h
+      - name: Compilar FFmpeg MPEG-1/2 real + libvicro_video.so (arm64 + armv7)
+        env:
+          FFSRC: /tmp/ffmpeg-6.0
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/26.3.11579264
+        run: bash native/build-native.sh
+      - name: APK RELEASE estable ofuscada (com.vicro.iptv)
+        run: ./gradlew :app:assembleRelease --stacktrace
+      - name: Validar APK estable (paquete, versión, firma, nativas)
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          test "$(ls app/build/outputs/apk/release/*.apk | wc -l)" = "1"
+          echo "APK=$APK"
+          BADGING=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")
+          echo "$BADGING" | head -5
+          echo "$BADGING" | grep -q "name='com.vicro.iptv'"
+          echo "$BADGING" | grep -q "versionCode='15'"
+          echo "$BADGING" | grep -q "versionName='3.0'"
+          echo "$BADGING" | grep -q "application-label:'Vicro TV'"
+          for so in lib/arm64-v8a/libvicro_video.so lib/armeabi-v7a/libvicro_video.so lib/arm64-v8a/libffmpegJNI.so lib/armeabi-v7a/libffmpegJNI.so; do
+            unzip -l "$APK" | grep -q "$so" || { echo "FALTA $so"; exit 1; }
+          done
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" > /tmp/certs.txt
+          cat /tmp/certs.txt
+          GOT=$(grep -i "certificate SHA-256 digest:" /tmp/certs.txt | head -1 | sed 's/.*digest: *//' | tr -d '[:space:]:' | tr 'A-F' 'a-f')
+          echo "Huella firmante SHA-256: $GOT"
+          test "$GOT" = "$(printf '%s' "$MOBILE_RELEASE_CERT_SHA256" | tr -d '[:space:]:' | tr 'A-F' 'a-f')"
+          sha256sum "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vicro-tv-movil-estable-${{ github.sha }}
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
