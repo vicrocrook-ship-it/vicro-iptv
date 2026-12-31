@@ -66,6 +66,14 @@ public class MainActivity extends Activity {
     // Fase A Premium: TV en vivo entra directo a fullscreen (sin
     // miniplayer); BACK sin panel vuelve al inicio/riel.
     boolean liveDirectFullscreen=false; EditText livePanelSearch=null;
+    // Series A: contexto en memoria para volver a la misma serie/
+    // temporada/episodio (BACK) y calcular el siguiente episodio.
+    Models.Item seriesCtxItem=null; String seriesCtxSeason="";
+    String seriesCtxEpisodeId=""; int seriesCtxScrollY=0; int seriesCtxToken=0;
+    final List<String> seriesCtxSeasons=new ArrayList<>();
+    final Map<String,List<Models.Item>> seriesCtxEpisodes=new HashMap<>();
+    Button nextEpisodeBtn=null; Models.Item nextEpisodeItem=null;
+    int nextEpisodeShownToken=-1;
     // Fase 2 TV Box: foco de origen del overlay y mapa vista->item (MENU/long-OK favorito)
     final java.util.List<View> overlayReturnFocus=new java.util.ArrayList<>(); // admite null (sin foco origen)
     final Map<View,Models.Item> focusItems=new java.util.WeakHashMap<>();
@@ -1953,6 +1961,45 @@ public class MainActivity extends Activity {
     }
 
     // ---------- FICHA / DETALLE ----------
+    boolean seriesCtxMatches(Models.Item ep){
+        return ep!=null && "episode".equals(ep.type) && seriesCtxItem!=null
+            && seriesCtxItem.id!=null && seriesCtxItem.id.equals(ep.seriesId)
+            && episodeInCtx(ep);
+    }
+    boolean episodeInCtx(Models.Item ep){
+        if(ep==null) return false;
+        for(String season:seriesCtxSeasons){
+            List<Models.Item> list=seriesCtxEpisodes.get(season);
+            if(list==null) continue;
+            for(Models.Item e:list) if(e.id!=null && e.id.equals(ep.id)) return true;
+        }
+        return false;
+    }
+    String seasonOfEpisode(Models.Item ep){
+        if(ep==null) return "";
+        if(ep.season!=null && !ep.season.isEmpty()) return ep.season;
+        for(String season:seriesCtxSeasons){
+            List<Models.Item> list=seriesCtxEpisodes.get(season);
+            if(list==null) continue;
+            for(Models.Item e:list) if(e.id!=null && e.id.equals(ep.id)) return season;
+        }
+        return "";
+    }
+    /** Siguiente en orden real (temporadas ordenadas, episodios por
+     *  episode_num); fin de temporada -> primero de la siguiente. */
+    Models.Item nextEpisodeAfter(Models.Item ep){
+        if(ep==null) return null;
+        boolean found=false;
+        for(String season:seriesCtxSeasons){
+            List<Models.Item> list=seriesCtxEpisodes.get(season);
+            if(list==null) continue;
+            for(Models.Item e:list){
+                if(found) return e;
+                if(e.id!=null && e.id.equals(ep.id)) found=true;
+            }
+        }
+        return null;
+    }
     void openItem(Models.Item it){
         if(BuildConfig.DEBUG) Log.d("VicroPoster","openItem id="+(it==null?"null":it.id)+" name="+(it==null?"null":it.name)+" type="+(it==null?"null":it.type));
         if(it==null||it.id==null||it.id.trim().isEmpty()){ toast("Este título viene incompleto del servidor"); return; }
@@ -2047,7 +2094,7 @@ public class MainActivity extends Activity {
         catch(Throwable ignored){}
     }
     LinearLayout detailScaffold(FrameLayout o,Models.Item it){
-        ScrollView sv=new ScrollView(this); sv.setFocusable(false);
+        ScrollView sv=new ScrollView(this); sv.setFocusable(false); sv.setTag("detailScroll");
         LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
         sv.addView(col); o.addView(sv);
         FrameLayout hero=new FrameLayout(this);
@@ -2108,8 +2155,22 @@ public class MainActivity extends Activity {
         body.addView(fav);
         LinearLayout seasonsBox=new LinearLayout(this); seasonsBox.setOrientation(LinearLayout.VERTICAL);
         body.addView(seasonsBox);
+        // Contexto vivo de la misma serie: render inmediato sin red,
+        // restaurando temporada, scroll y foco del episodio anterior.
+        if(seriesCtxItem!=null && seriesCtxItem.id!=null && seriesCtxItem.id.equals(it.id)
+                && !seriesCtxSeasons.isEmpty()){
+            seriesCtxItem=it;
+            if(!it.plot.isEmpty()) plot.setText(it.plot);
+            renderSeriesSeasons(o,it,seasonsBox);
+            return;
+        }
+        seriesCtxItem=it; seriesCtxSeason=""; seriesCtxEpisodeId="";
+        seriesCtxScrollY=0; seriesCtxSeasons.clear(); seriesCtxEpisodes.clear();
+        final int tok=++seriesCtxToken;
         client.seriesInfo(it.id,new XtreamClient.Cb<JSONObject>(){
             public void ok(JSONObject root){
+                if(tok!=seriesCtxToken || seriesCtxItem==null
+                        || !it.id.equals(seriesCtxItem.id)) return; // respuesta vieja
                 JSONObject info=root.optJSONObject("info");
                 if(info!=null && plot.getText().toString().startsWith("Cargando"))
                     plot.setText(info.optString("plot","Sin sinopsis."));
@@ -2120,35 +2181,81 @@ public class MainActivity extends Activity {
                 Collections.sort(seasons,(a,b)->{
                     try{return Integer.compare(Integer.parseInt(a),Integer.parseInt(b));}catch(Exception e){return a.compareTo(b);}
                 });
-                HorizontalScrollView hsv=new HorizontalScrollView(MainActivity.this); hsv.setFocusable(false);
-                LinearLayout chips=new LinearLayout(MainActivity.this); chips.setOrientation(LinearLayout.HORIZONTAL);
-                hsv.addView(chips); seasonsBox.addView(hsv);
-                LinearLayout epBox=new LinearLayout(MainActivity.this); epBox.setOrientation(LinearLayout.VERTICAL);
-                seasonsBox.addView(epBox);
-                java.util.function.Consumer<String> showSeason=season->{
-                    epBox.removeAllViews();
+                seriesCtxSeasons.clear(); seriesCtxSeasons.addAll(seasons);
+                seriesCtxEpisodes.clear();
+                for(String season:seasons){
                     JSONArray arr=eps.optJSONArray(season);
-                    if(arr==null)return;
                     List<JSONObject> list=new ArrayList<>();
-                    for(int i=0;i<arr.length();i++){ JSONObject e=arr.optJSONObject(i); if(e!=null)list.add(e); }
+                    if(arr!=null) for(int i=0;i<arr.length();i++){
+                        JSONObject e=arr.optJSONObject(i); if(e!=null)list.add(e);
+                    }
                     list.sort((a,b)->Integer.compare(a.optInt("episode_num",0),b.optInt("episode_num",0)));
+                    List<Models.Item> items=new ArrayList<>();
                     for(JSONObject e:list){
                         Models.Item ep=new Models.Item(); ep.type="episode"; ep.seriesId=it.id;
                         ep.id=e.optString("id",""); ep.ext=XtreamClient.cleanExt(e.optString("container_extension",""),"mp4");
-                        ep.name=it.name+" · T"+season+" E"+e.optInt("episode_num",0);
+                        ep.season=season; ep.episodeNum=e.optInt("episode_num",0);
+                        ep.name=it.name+" · T"+season+" E"+ep.episodeNum;
                         ep.icon=it.icon;
-                        String title=e.optString("title","Episodio "+e.optInt("episode_num",0));
-                        Button b=btn("▶  "+title,false); b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-                        b.setOnClickListener(v->openFullscreen(ep,client.seriesUrl(ep.id,ep.ext)));
-                        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.topMargin=dp(8);
-                        epBox.addView(b,p);
+                        ep.plot=e.optString("title","Episodio "+ep.episodeNum);
+                        items.add(ep);
                     }
-                };
-                for(String s:seasons) addChip(chips,"Temporada "+s,s,seasons.get(0),showSeason);
-                if(!seasons.isEmpty()) showSeason.accept(seasons.get(0));
+                    seriesCtxEpisodes.put(season,items);
+                }
+                renderSeriesSeasons(o,it,seasonsBox);
             }
-            public void err(String m){ plot.setText(m); }
+            public void err(String m){ if(tok==seriesCtxToken) plot.setText(m); }
         });
+    }
+    void renderSeriesSeasons(FrameLayout o,Models.Item it,LinearLayout seasonsBox){
+        seasonsBox.removeAllViews();
+        if(seriesCtxSeasons.isEmpty()){
+            seasonsBox.addView(tv("Sin episodios.",14,MUT,false)); return;
+        }
+        String initial=seriesCtxSeasons.contains(seriesCtxSeason)
+            ?seriesCtxSeason:seriesCtxSeasons.get(0);
+        HorizontalScrollView hsv=new HorizontalScrollView(this); hsv.setFocusable(false);
+        LinearLayout chips=new LinearLayout(this); chips.setOrientation(LinearLayout.HORIZONTAL);
+        hsv.addView(chips); seasonsBox.addView(hsv);
+        LinearLayout epBox=new LinearLayout(this); epBox.setOrientation(LinearLayout.VERTICAL);
+        epBox.setTag("seriesEpisodes");
+        seasonsBox.addView(epBox);
+        java.util.function.Consumer<String> showSeason=season->{
+            seriesCtxSeason=season;
+            epBox.removeAllViews();
+            List<Models.Item> list=seriesCtxEpisodes.get(season);
+            if(list==null)return;
+            for(Models.Item ep:list){
+                String title=ep.plot==null||ep.plot.isEmpty()
+                    ?"Episodio "+ep.episodeNum:ep.plot;
+                Button b=btn("▶  "+title,false);
+                b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+                b.setContentDescription("item:episode:"+ep.id);
+                b.setOnClickListener(v->{
+                    seriesCtxSeason=ep.season; seriesCtxEpisodeId=ep.id;
+                    View sv=o.findViewWithTag("detailScroll");
+                    if(sv instanceof ScrollView)
+                        seriesCtxScrollY=((ScrollView)sv).getScrollY();
+                    openFullscreen(ep,client.seriesUrl(ep.id,ep.ext));
+                });
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+                lp.topMargin=dp(8);
+                epBox.addView(b,lp);
+            }
+        };
+        for(String season:seriesCtxSeasons)
+            addChip(chips,"Temporada "+season,season,initial,showSeason);
+        showSeason.accept(initial);
+        // Restaurar scroll y foco del episodio anterior (tras BACK).
+        if(!seriesCtxEpisodeId.isEmpty()){
+            final String epId=seriesCtxEpisodeId; final int scrollY=seriesCtxScrollY;
+            o.post(()->{
+                View sv=o.findViewWithTag("detailScroll");
+                if(sv instanceof ScrollView && scrollY>0)
+                    ((ScrollView)sv).scrollTo(0,scrollY);
+                restoreFocusByKey(o,"item:episode:"+epId);
+            });
+        }
     }
 
     // ---------- REPRODUCTOR PANTALLA COMPLETA ----------

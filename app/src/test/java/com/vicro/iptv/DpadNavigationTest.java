@@ -1015,4 +1015,56 @@ public class DpadNavigationTest {
         assertEquals("no abrio el ultimo canal", "d1", a.nowPlaying.id);
         assertTrue(a.liveDirectFullscreen);
     }
+
+    // ---------- Series A+B+C: contexto, BACK y siguiente episodio ----------
+    private Models.Item seedSeries(MainActivity a) {
+        Models.Item serie = named("s1", "series");
+        a.seriesCtxItem = serie;
+        a.seriesCtxSeasons.clear(); a.seriesCtxEpisodes.clear();
+        a.seriesCtxSeasons.add("1"); a.seriesCtxSeasons.add("2");
+        List<Models.Item> t1 = new ArrayList<>(), t2 = new ArrayList<>();
+        String[][] eps = {{"e1","1","1"},{"e2","1","2"},{"e3","2","1"}};
+        for (String[] e : eps) {
+            Models.Item ep = named(e[0], "episode");
+            ep.seriesId = "s1"; ep.season = e[1];
+            ep.episodeNum = Integer.parseInt(e[2]);
+            ep.plot = "Capitulo " + e[0];
+            (e[1].equals("1") ? t1 : t2).add(ep);
+        }
+        a.seriesCtxEpisodes.put("1", t1);
+        a.seriesCtxEpisodes.put("2", t2);
+        return serie;
+    }
+    private View findByCd(View v, String cd) {
+        if (v == null) return null;
+        CharSequence c = v.getContentDescription();
+        if (c != null && cd.equals(c.toString())) return v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View r = findByCd(g.getChildAt(i), cd);
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
+
+    @Test public void seriesContextOrderAndRestoreSeason() {
+        MainActivity a = activity();
+        Models.Item serie = seedSeries(a);
+        // Orden real y salto de temporada; ultimo sin siguiente
+        assertEquals("e2", a.nextEpisodeAfter(a.seriesCtxEpisodes.get("1").get(0)).id);
+        assertEquals("e3", a.nextEpisodeAfter(a.seriesCtxEpisodes.get("1").get(1)).id);
+        assertNull(a.nextEpisodeAfter(a.seriesCtxEpisodes.get("2").get(0)));
+        // Restaurar temporada 2 y foco del episodio al abrir la ficha
+        a.seriesCtxSeason = "2"; a.seriesCtxEpisodeId = "e3";
+        a.showShell(); idle(a); a.tab = "series";
+        a.showSeriesDetail(serie); idle(a);
+        View overlay = a.rootFrame.findViewWithTag("overlay");
+        assertNotNull(overlay);
+        View e3 = findByCd(overlay, "item:episode:e3");
+        assertNotNull("no restauro temporada 2", e3);
+        assertNull("mostro temporada 1", findByCd(overlay, "item:episode:e1"));
+        assertTrue("foco no volvio al episodio", e3.isFocused());
+    }
 }
