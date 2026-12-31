@@ -4,7 +4,7 @@ public class Models {
     public static class Category { public String id="", name=""; }
     public static class Item {
         public String id="", name="", icon="", categoryId="", ext="", type="live"; // live|movie|series|episode
-        public String seriesId=""; public String normName=""; // nombre sin acentos, para buscar rápido // solo episodios: serie a la que pertenece
+        public String seriesId="", season=""; public int episodeNum=0; public String normName=""; // nombre sin acentos, para buscar rápido // solo episodios: serie a la que pertenece
         public String plot="", genre="", year="", rating="", cast="", director="", duration="";
         public int num=0;
         public String key(){ return type+":"+id; }
